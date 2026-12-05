@@ -95,7 +95,7 @@
    * 편성 화면 경고(7대 초과, 지휘전차 미지정, 배치 기물 없음 등)도 동일 모달 사용.
    * 모달은 **큐(`uiQueue`)** 로 순차 표시: 확정 피해 → 전차 파괴 → 결과 모달 순.
 6. **기물 이동 애니메이션 (v18 신규):**
-   * `executeMove()`가 `getMovePath()`로 꺾임 최소 최단 경로(ㄱ/ㄴ자 포함)를 구한 뒤 `animateUnitAlongPath()`가 `requestAnimationFrame`으로 경로를 따라 부드럽게 이동시킨다(칸당 약 180ms). **v19:** 꺾이는 지점은 `buildSmoothPath()`가 2차 베지어 곡선으로 둥글게 깎아 통과하고, 속도는 시작·끝 20% 구간에서만 가·감속하는 사다리꼴 프로파일(중간 등속)이라 코너에서 빨라지지 않는다(측정: 최고 속도 ≈ 평균의 1.27배, 중간 구간 변동 ±3%).
+   * `executeMove()`가 `getMovePath()`로 꺾임 최소 최단 경로(ㄱ/ㄴ자 포함)를 구한 뒤 `animateUnitAlongPath()`가 `requestAnimationFrame`으로 경로를 따라 부드럽게 이동시킨다(칸당 약 180ms). **v19:** 경로를 직선 구간(run)으로 나눠, 꺾이는 칸에서 구간을 끊고 약 120ms 정지한 뒤 다음 구간을 진행한다(곡선 없이 직각으로 꺾임). 구간마다 시작·끝 25%에서만 가·감속하고 중간은 등속이다(구간 시간 = 180ms × 칸 수 + 120ms). 기물 이동 transform에는 `translate`만 사용하며 `scale`을 넣지 않는다.
    * 이동 중(`battle.animating = true`)에는 칸 클릭, 사격 조준, 차체 선회, 전투 포기, 턴 종료, 건너뛰기 버튼이 모두 비활성화되며 종료 시 자동 복구된다. 기동 포인트는 이동 시작 시점에 차감, 기물 좌표(`unit.r/c`)는 애니메이션 종료 시 확정.
 
 ### 2.5 국가별 지휘전차 특수능력 (턴 시작 시 자동 발동)
@@ -166,7 +166,7 @@
 * **전투 초기화 및 지휘관 능력:** `initBattle()`, `startPlayerTurn(player)`, `getGermanRangeCells(cmd)`, `getUsaRangeCells(cmd)`, `getSovietBackRowEmptyCells(player)`, `skipCommanderAbility()`, `updateActionAreaUI()`, `summonSovietT34(r, c)`.
 * **기동·선회·사격 판정:** `getTotalAvailableMovePoints()`, `getTotalAvailableAttackPoints()`, `canUnitMoveOrRotateHull(unit)`, `canUnitAttack(unit)`, `getUnitAt(r, c)`, `getValidMoveCells(unit)`, `getValidAttackTargets(unit)`, `getHitAspect(attacker, target)`, `consumeMovePointForUnit(unit)`, `consumeAttackPointForUnit(unit)`, `executeMove(unit, r, c)`.
 * **모달 및 주사위:** `openHullDirModal()`, `closeHullDirModal()`, `confirmHullRotate(newDir)`, `openUsaHealDiceModal(targetUnit)`, `initiateAttack(attacker, target)`, `rollBattleDice()`, `finalizeAttack(attacker, target, aspect, finalDmg, detailLog, isConfirmed)` (v18: 통계 기록·확정 피해/파괴 모달 큐잉).
-* **v19 신규:** `isBonusUnit(unit)`(독일 보너스 사용 가능 전차 판정), `buildSmoothPath(corners, radius)`(이동 경로 코너 라운딩), `setupIntroReveal()`(인트로 이미지 로드 후 표시), `showScreen()` 페이드 전환(`screenSwitchToken`). `getTotalAvailableMovePoints()` / `getTotalAvailableAttackPoints()`는 HUD 합계 용도로만 남아 있고 행동 가능 판정에는 쓰지 않는다.
+* **v19 신규:** `isBonusUnit(unit)`(독일 보너스 사용 가능 전차 판정), `setupIntroReveal()`(인트로 이미지 로드 후 표시), `showScreen()` 페이드 전환(`screenSwitchToken`). `getTotalAvailableMovePoints()` / `getTotalAvailableAttackPoints()`는 HUD 합계 용도로만 남아 있고 행동 가능 판정에는 쓰지 않는다.
 * **모달·통계·애니메이션 (v18 신규):** `enqueueModal(item)`, `pumpModalQueue()`, `showInfoModal(title, html)`, `showResultModal(title, html)`, `closeInfoModal()`, `resetModalQueue()`, `endGameToStats()`, `rematchBattle()`, `confirmStats()`, `hasBatchim(word)`, `josaIGa(name)`, `setActionLock(locked)`, `registerUnitStats(unit)`, `renderStats()`, `getMovePath(unit, tr, tc)`, `animateUnitAlongPath(path, onDone)`, `illustImgHtml(u, mode, markSize, style)`, `illustFallback(img)`.
 * **턴·승패·UI 갱신:** `toggleAttackMode()`, `endTurn()`, `checkVictory()`, `judgeTurnLimit()`, `updateHud()`, `updateDetailPanel()`, `addLog(msg)`, `getClassMarkSvg(type, sizePx)`.
 
@@ -188,18 +188,24 @@
    * **원인:** 모바일에서 전차 선택 전/후 능력치 칸 높이가 달라지고, `차체 방향` 칸 아래 여백이 부족함.
    * **해결:** 능력치 및 차체 방향 박스 높이를 고정(`모바일 41px` / `PC 34px`), 열 비율을 `0.76fr 1.24fr`로 조정, 상세 카드 하단 여백 확보 및 일러스트·능력치 간격 축소.
 
-6. **전역 `* { transform: scale(0.98) }` 와 이동 애니메이션 충돌 (v18 대응)**
-   * **원인:** 모든 요소가 `transform`을 가져 각 `.cell`이 독립 쌓임 맥락이 되고, 이동 기물이 DOM상 뒤쪽 칸에 가려지며 좌표 스케일도 어긋남.
-   * **해결:** 이동 중 출발 칸에 `z-index: 30`을 부여하고, 칸의 화면 배율(`getBoundingClientRect` / `offsetWidth`)로 이동 거리를 보정해 `translate(...) scale(0.98)`로 적용.
+6. **이동 중 기물이 뒤쪽 칸에 가려질 가능성 대응 (v18)**
+   * **원인:** 이동 중인 기물(출발 칸 안의 `.unit`)이 DOM상 뒤쪽 칸의 배경 아래로 가려질 수 있음.
+   * **해결:** 이동 중 출발 칸에 `z-index: 30`을 부여하고 `.unit.moving`에 `z-index: 30`과 그림자를 줌. 이동 거리는 칸의 화면 배율(`getBoundingClientRect` / `offsetWidth`)로 보정. **정정(v19):** v18 작성 당시 "전역 `* { transform: scale(0.98) }` 규칙이 있다"고 기록했으나 사실이 아니다. `scale(0.98)`은 `.intro-start-btn:active`, `.tank-card:active` 눌림 효과와 주사위 흔들림 키프레임에만 쓰이며 전역 규칙은 없다.
 
 7. **독일 (+1) 보너스를 버프 받지 않은 전차가 사용하던 버그 (v19 해결)**
    * **원인:** `getTotalAvailableMovePoints()`가 `(+1)`을 전체 공용 포인트로 합산했고, 기본 포인트가 0이어도 보너스가 남아 있으면 버프 받지 않은 전차가 행동 가능 판정을 통과함(같은 이름의 전차에서 발견됐으나 이름과는 무관하며 전차 ID 기준 버프 부여 자체는 정상).
    * **해결:** `canUnitMoveOrRotateHull` / `canUnitAttack`을 `isBonusUnit` 기준으로 재작성, 보너스 소모 로직(`consumeMovePointForUnit` / `consumeAttackPointForUnit`)도 동일 기준으로 수정.
 8. **이동 중 꺾는 지점에서 속도가 급격히 빨라져 보이던 문제 (v19 해결)**
    * **원인:** 경로 전체에 easeInOutSine을 적용해 경로 중간 부근에서 최고 속도(평균의 약 1.57배)가 나왔고, 직각 꺾임이 바로 그 구간과 겹쳐 가속처럼 보임.
-   * **해결:** 코너를 곡선으로 깎고 사다리꼴 속도 프로파일로 교체.
+   * **해결:** 처음에는 코너를 곡선으로 깎아 개선했으나, 최종적으로 요청에 따라 직선 구간 + 꺾임 지점 짧은 정지 방식으로 변경(v19). 구간별 사다리꼴 속도 프로파일로 최고 속도가 평균의 약 1.3배 이내.
 9. **타이틀 이미지 로드 전 버튼이 먼저 보이던 문제 (v19 해결)**
    * **해결:** 버튼·일러스트를 기본 투명 상태로 두고 이미지 `load`/`decode` 완료 후 `.intro-ready`로 페이드인.
+
+10. **애니메이션 끝에서 크기가 툭 튀며 끊기는 문제 (v19 해결)**
+   * **원인:** 인트로 버튼(`introBtnIn`)과 화면 전환(`screenIn`) 키프레임 끝값을 `scale(0.98)`로 적었으나 평상시 transform은 `none`(= scale 1)이라, 애니메이션이 끝나는 순간 98% → 100%로 점프함. 이동 기물 inline transform의 `scale(0.98)`도 같은 원인으로 제거.
+   * **해결:** 모든 애니메이션 끝값을 평상시 값과 동일하게(`translateY(0)` / `transform: none` 상당) 수정. **규칙:** 키프레임의 `to` 값은 반드시 해당 요소의 평상시 CSS 값과 같게 쓴다.
+11. **미국 지휘전차 힐: 같은 이름 전차 중복 회복 여부 점검 (v19, 이상 없음)**
+   * 회복 대상은 클릭한 칸의 전차 객체(`clickedUnit` → `pendingDice.target`) 한 대에만 적용된다. 셔먼 3대(이름 동일, 모두 HP 1)를 반경 안에 두고 한 대만 선택해 회복했을 때 해당 전차만 HP가 올라가고 나머지 둘은 변화 없음을 확인함.
 
 ## 5. 향후 확장 로드맵: 모바일 앱 패키징 및 웹·앱 동시 플레이 설계
 
@@ -300,9 +306,10 @@
 * 인트로 화면을 타이틀 일러스트(PC/모바일 분리, `assets/Title Images/`) + `[게임 시작]` 버튼만 남기는 풀스크린 구성으로 교체. 버튼은 보드 중앙 높이에 황동 금속 스타일로 배치. 기존 엠블럼·타이틀 텍스트·설명 문구·`introMarks` 렌더링 코드 제거.
 * 파일 버전은 v18로 유지한 채 이동 속도 완화·일러스트 연동·인트로 타이틀 화면·작업 이력 추가를 동일 파일에 반영함.
 
-**■ v1.9 — 독일 버프 버그 수정·이동 곡선화·인트로 연출·화면 전환 페이드 (현재 버전)**
+**■ v1.9 — 독일 버프 버그 수정·이동 연출·인트로 연출·화면 전환 페이드 (현재 버전)**
 * 독일 지휘전차 `(+1)` 보너스를 버프 받은 전차만 사용하도록 수정(`isBonusUnit`). 기본 포인트가 0일 때 버프 받지 않은 전차(같은 이름 포함)가 이동·사격하던 버그 해결.
-* 기물 이동 시 꺾이는 구간을 곡선으로 처리하고 속도 프로파일을 사다리꼴로 바꿔 코너에서 속도가 튀지 않게 개선.
+* 기물 이동을 직선 구간 단위로 진행하고 꺾이는 지점에서 짧게 정지한 뒤 다음 방향으로 이동(곡선 처리는 시도 후 요청에 따라 폐기). 구간별 사다리꼴 속도 프로파일 적용.
 * 인트로: 타이틀 이미지 로드·디코딩 완료 후에 일러스트가 페이드인하고 `게임 시작` 버튼이 아래에서 위로 떠오르며 등장.
 * 모든 화면 전환(인트로→편성→전투→통계→편성 등)에 페이드아웃 후 페이드인+슬라이드업 전환 적용.
+* 인트로 버튼·화면 전환·기물 이동 애니메이션이 끝에서 크기가 튀던 문제 수정(키프레임 끝값을 평상시 값과 일치). 미국 힐의 같은 이름 전차 중복 회복 여부를 점검했고 이상 없음.
 * 파일을 v19로 올림(`armor_chess_1946-v19.html`, `armor_chess_1946_dev_notes-v19.md`). v18 파일은 이전 버전으로 그대로 보존.
