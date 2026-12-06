@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v20</title>
+<title>armor_chess_1946-v21</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1313,6 +1313,52 @@
     line-height: 1.45;
   }
 
+  /* [v21 추가] 지휘전차 능력 / 시너지 목록 드롭다운 */
+  .acc-box {
+    background: #1a1d19;
+    border: 1px dashed var(--accent-gold);
+    border-radius: 5px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 10px;
+    background: transparent;
+    border: none;
+    color: #e3cfa0;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+  }
+  .acc-arrow {
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--accent-gold);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+  }
+  .acc-box.open .acc-arrow { transform: rotate(180deg); }
+  .acc-body {
+    display: none;
+    padding: 2px 10px 10px;
+    border-top: 1px dashed rgba(201,162,75,0.3);
+    font-size: 0.77rem;
+    line-height: 1.5;
+    color: #bfae85;
+  }
+  .acc-box.open .acc-body { display: block; }
+  .acc-item { margin-top: 8px; }
+  .acc-item.active { color: #ffe9a8; font-weight: 800; }
+  .acc-item .acc-tag { color: #7ce38b; }
+
   /* ==========================================================================
      [v18 추가] 안내/결과 모달 보조, 조작 잠금, 전투 통계 화면
      ========================================================================== */
@@ -1514,7 +1560,7 @@
   </picture>
   <div class="intro-fallback-title">1946: 기갑 체스</div>
   <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
-  <div class="intro-version">v2.0</div>
+  <div class="intro-version">v2.1</div>
 </section>
 
 <main>
@@ -1531,7 +1577,14 @@
       <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
         전차 카드를 클릭해 맨 아래 두 줄(9~10행)에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
       </p>
-      <div id="synergyDisplay" class="synergy-box">지휘전차를 지정하면 국가별 지휘관 특수능력이 표시됩니다.</div>
+      <div id="accCmd" class="acc-box">
+        <button class="acc-head" onclick="toggleAcc('accCmd')"><span>지휘전차 능력</span><span class="acc-arrow"></span></button>
+        <div id="cmdAbilityList" class="acc-body"></div>
+      </div>
+      <div id="accSyn" class="acc-box">
+        <button class="acc-head" onclick="toggleAcc('accSyn')"><span>시너지 목록</span><span class="acc-arrow"></span></button>
+        <div id="synergyList" class="acc-body"></div>
+      </div>
     </div>
 
     <!-- 하단 2줄(9~10행) 초기 배치 미리보기 + 지휘전차 지정/선택 기물 제외/진형 배치 초기화 버튼 -->
@@ -1756,6 +1809,7 @@ let playerState = {
 let deployUidCounter = 1;
 
 let battle = {
+  evasionUnitId: null,   // [v21] 경전차 비상 회피 기동 대기 중인 전차 ID
   turn: 1,
   playerTurnCount: { 1: 0, 2: 0 },
   maxTurns: 25,
@@ -2138,8 +2192,21 @@ function confirmAbortBattle() {
   renderDeployBoard();
 }
 
+const SYNERGY_LIST = [
+  { key: 'heavy',  text: '[중전차 편대] 중전차 3대 이상: 중전차 내구도 +1' },
+  { key: 'med',    text: '[기동 주력] 중형전차 3대 이상: 중형전차 기동력 +1' },
+  { key: 'td',     text: '[대전차 방어선] 구축전차 2대 이상: 구축전차 관통력 +1' },
+  { key: 'nation', text: '[단일 국가 편제] 동일 국가 전차 5대 이상: 지휘전차 내구도 +2' }
+];
+
+/* [v21] 드롭다운 열기/닫기 */
+function toggleAcc(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('open');
+}
+
 function calculateSynergies(deckTemplates) {
-  const bonuses = { armHeavy: 0, movMed: 0, penTd: 0, cmdHpBonus: 0, labels: [] };
+  const bonuses = { hpHeavy: 0, movMed: 0, penTd: 0, cmdHpBonus: 0, labels: [], active: { heavy: false, med: false, td: false, nation: false } };
   if (!deckTemplates.length) return bonuses;
 
   const heavyCount = deckTemplates.filter(t => t.type === '중전차').length;
@@ -2152,20 +2219,24 @@ function calculateSynergies(deckTemplates) {
   });
 
   if (heavyCount >= 3) {
-    bonuses.armHeavy += 1;
-    bonuses.labels.push(`[중전차 편대] 중전차 3대 이상: 중전차 전·측·후면 장갑 +1`);
+    bonuses.hpHeavy += 1;
+    bonuses.active.heavy = true;
+    bonuses.labels.push(`[중전차 편대] 중전차 3대 이상: 중전차 내구도 +1`);
   }
   if (medCount >= 3) {
     bonuses.movMed += 1;
+    bonuses.active.med = true;
     bonuses.labels.push(`[기동 주력] 중형전차 3대 이상: 중형전차 기동력 +1`);
   }
   if (tdCount >= 2) {
     bonuses.penTd += 1;
+    bonuses.active.td = true;
     bonuses.labels.push(`[대전차 방어선] 구축전차 2대 이상: 구축전차 관통력 +1`);
   }
   Object.entries(nationCounts).forEach(([nat, cnt]) => {
     if (cnt >= 5) {
       bonuses.cmdHpBonus += 2;
+      bonuses.active.nation = true;
       bonuses.labels.push(`[${nat} 단일 편제] 동일 국가 5대 이상: 지휘전차 HP +2`);
     }
   });
@@ -2247,22 +2318,24 @@ function updateDeploySummary() {
     .filter(Boolean);
 
   const syn = calculateSynergies(deckTemplates);
-  const synBox = document.getElementById('synergyDisplay');
 
   const cmdDep = playerState.deployedUnits.find(u => u.uid === playerState.commanderUid);
   const cmdTpl = cmdDep ? TANK_DB.find(t => t.id === cmdDep.tankId) : null;
+  const activeNation = cmdTpl ? cmdTpl.nation : null;
 
-  let html = '';
-  if (cmdTpl) {
-    html += `<div><strong>${COMMANDER_ABILITY_INFO[cmdTpl.nation]}</strong></div>`;
-  } else {
-    html += `<div style="color:var(--text-muted);">지휘전차를 지정하면 국가별 지휘관 특수능력이 표시됩니다.</div>`;
-  }
+  // 지휘전차 능력 목록 (지휘전차 국가의 능력만 '(적용됨)' + 굵은 글씨)
+  const cmdListEl = document.getElementById('cmdAbilityList');
+  cmdListEl.innerHTML = Object.keys(COMMANDER_ABILITY_INFO).map(nat => {
+    const on = (nat === activeNation);
+    return `<div class="acc-item${on ? ' active' : ''}">${COMMANDER_ABILITY_INFO[nat]}${on ? ' <span class="acc-tag">(적용됨)</span>' : ''}</div>`;
+  }).join('');
 
-  if (syn.labels.length > 0) {
-    html += `<div style="margin-top:5px; padding-top:5px; border-top:1px dashed rgba(201,162,75,0.3);"><strong>활성 조합 시너지:</strong> ${syn.labels.join(' / ')}</div>`;
-  }
-  synBox.innerHTML = html;
+  // 시너지 목록 (충족한 시너지만 '(적용됨)' + 굵은 글씨)
+  const synListEl = document.getElementById('synergyList');
+  synListEl.innerHTML = SYNERGY_LIST.map(item => {
+    const on = !!syn.active[item.key];
+    return `<div class="acc-item${on ? ' active' : ''}">${item.text}${on ? ' <span class="acc-tag">(적용됨)</span>' : ''}</div>`;
+  }).join('');
 }
 
 function renderDeployBoard() {
@@ -2462,6 +2535,7 @@ function initBattle() {
   battle.gameOver = false;
   battle.pendingDice = null;
   battle.animating = false;
+  battle.evasionUnitId = null;
   battle.result = null;
   battle.stats = {};
   resetModalQueue();
@@ -2491,8 +2565,7 @@ function initBattle() {
     const st = CLASS_STATS[tpl.type];
     const isCmd = (dep.uid === playerState.commanderUid);
 
-    const hpVal = st.hp + (isCmd ? syn1.cmdHpBonus : 0);
-    const armBonus = tpl.type === '중전차' ? syn1.armHeavy : 0;
+    const hpVal = st.hp + (isCmd ? syn1.cmdHpBonus : 0) + (tpl.type === '중전차' ? syn1.hpHeavy : 0);
 
     battle.units.push({
       id: 'u1_' + idx,
@@ -2508,9 +2581,9 @@ function initBattle() {
       mov: st.mov + (tpl.type === '중형전차' ? syn1.movMed : 0),
       rng: st.rng,
       pen: st.pen + (tpl.type === '구축전차' ? syn1.penTd : 0),
-      armF: st.armF + armBonus,
-      armS: st.armS + armBonus,
-      armR: st.armR + armBonus,
+      armF: st.armF,
+      armS: st.armS,
+      armR: st.armR,
       r: dep.r,
       c: dep.c,
       hullDir: 'N',
@@ -2576,6 +2649,7 @@ function startPlayerTurn(player) {
   battle.buffedUnitId = null;
   battle.germanBonusActive = false;
   battle.abilityPhase = null;
+  battle.evasionUnitId = null;
 
   battle.units.forEach(u => {
     u.movesUsedThisTurn = 0;
@@ -2656,7 +2730,16 @@ function getSovietBackRowEmptyCells(player) {
 }
 
 function skipCommanderAbility() {
-  if (!battle.abilityPhase || battle.animating) return;
+  if (battle.animating) return;
+  if (battle.evasionUnitId) {   // [v21] 비상 회피 기동 건너뛰기
+    addLog(`⏭️ 경전차 비상 회피 기동을 사용하지 않았습니다.`);
+    battle.evasionUnitId = null;
+    updateActionAreaUI();
+    updateDetailPanel();
+    renderBoard();
+    return;
+  }
+  if (!battle.abilityPhase) return;
   addLog(`⏭️ 지휘관 특수능력 사용을 건너뛰었습니다.`);
   battle.abilityPhase = null;
   updateActionAreaUI();
@@ -2680,10 +2763,44 @@ function updateActionAreaUI() {
       const rowNum = battle.currentPlayer === 1 ? 10 : 1;
       abilityText.textContent = `🇷🇺 [지휘관 발동] 맨 뒷줄(${rowNum}행) 초록색 빈 칸을 클릭해 T-34 중형전차를 소환하세요.`;
     }
+  } else if (battle.evasionUnitId) {
+    abilityBox.style.display = 'flex';
+    normalControls.style.display = 'none';
+    abilityText.textContent = '🚀 [경전차 비상 회피] 파란 칸(2칸 이내)으로 회피 기동하거나 건너뛰세요. (기동 포인트 소모 없음)';
   } else {
     abilityBox.style.display = 'none';
     normalControls.style.display = 'flex';
   }
+}
+
+/* [v21] 경전차 비상 회피 기동: 사격 직후 2칸 이내(상하좌우 최단 경로) 빈 칸으로 이동 */
+function getEvasionCells(unit) {
+  const seen = new Map([[`${unit.r},${unit.c}`, 0]]);
+  const queue = [{ r: unit.r, c: unit.c, d: 0 }];
+  const out = [];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (cur.d >= 2) continue;
+    for (const [dr, dc] of MOVE_DIRS) {
+      const nr = cur.r + dr, nc = cur.c + dc;
+      if (nr < 0 || nr >= 10 || nc < 0 || nc >= 10) continue;
+      const k = `${nr},${nc}`;
+      if (seen.has(k) || getUnitAt(nr, nc)) continue;
+      seen.set(k, cur.d + 1);
+      queue.push({ r: nr, c: nc, d: cur.d + 1 });
+      out.push({ r: nr, c: nc });
+    }
+  }
+  return out;
+}
+
+function startEvasion(unit) {
+  if (getEvasionCells(unit).length === 0) return;
+  battle.evasionUnitId = unit.id;
+  battle.selectedUnitId = unit.id;
+  battle.attackMode = false;
+  addLog(`🚀 [${unit.name}] 사격 후 비상 회피 기동 가능 (2칸 이내)`);
+  updateActionAreaUI();
 }
 
 function summonSovietT34(r, c) {
@@ -2879,8 +2996,11 @@ function renderBoard() {
   boardEl.innerHTML = '';
 
   const selectedUnit = battle.units.find(u => u.id === battle.selectedUnitId);
-  const validMoves = (!battle.animating && !battle.abilityPhase && selectedUnit && selectedUnit.owner === battle.currentPlayer && !battle.attackMode)
-    ? getValidMoveCells(selectedUnit) : [];
+  const evasionUnit = battle.evasionUnitId ? battle.units.find(u => u.id === battle.evasionUnitId) : null;
+  const validMoves = (evasionUnit && !battle.animating)
+    ? getEvasionCells(evasionUnit)
+    : ((!battle.animating && !battle.abilityPhase && selectedUnit && selectedUnit.owner === battle.currentPlayer && !battle.attackMode)
+      ? getValidMoveCells(selectedUnit) : []);
   const validTargets = (!battle.animating && !battle.abilityPhase && selectedUnit && selectedUnit.owner === battle.currentPlayer && battle.attackMode)
     ? getValidAttackTargets(selectedUnit) : [];
 
@@ -2950,6 +3070,15 @@ function onCellClick(r, c) {
   if (battle.gameOver || battle.pendingDice || battle.animating) return;
 
   const clickedUnit = getUnitAt(r, c);
+
+  // [v21] 경전차 비상 회피 기동 단계: 이동 가능 칸 클릭 시 이동, 그 외 클릭은 무시
+  if (battle.evasionUnitId) {
+    const eu = battle.units.find(u => u.id === battle.evasionUnitId);
+    if (eu && getEvasionCells(eu).some(m => m.r === r && m.c === c)) {
+      executeMove(eu, r, c, true);
+    }
+    return;
+  }
 
   if (battle.abilityPhase) {
     const cmd = battle.units.find(u => u.owner === battle.currentPlayer && u.isCommander);
@@ -3051,11 +3180,17 @@ function consumeAttackPointForUnit(unit) {
   unit.attacksUsedThisTurn++;
 }
 
-function executeMove(unit, r, c) {
+function executeMove(unit, r, c, isEvasion = false) {
   const path = getMovePath(unit, r, c);
 
-  consumeMovePointForUnit(unit);
-  addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[unit.hullDir]} 유지)`);
+  if (isEvasion) {
+    battle.evasionUnitId = null;   // 기동 포인트 소모 없는 비상 회피
+    addLog(`🚀 ${battle.currentPlayer}P [${unit.name}] 비상 회피 → (${r+1}행, ${c+1}열) (차체:${DIR_LABEL[unit.hullDir]} 유지)`);
+    updateActionAreaUI();
+  } else {
+    consumeMovePointForUnit(unit);
+    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[unit.hullDir]} 유지)`);
+  }
 
   // 이동 애니메이션 동안 모든 조작 잠금
   battle.animating = true;
@@ -3328,6 +3463,13 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog) {
   }
 
   checkVictory();
+
+  // [v21] 경전차는 사격 후 2칸 이내 비상 회피 기동 가능
+  if (!battle.gameOver && attacker.type === '경전차' && battle.units.includes(attacker)) {
+    startEvasion(attacker);
+    updateHud();
+    renderBoard();
+  }
 }
 
 function toggleAttackMode() {
@@ -3477,8 +3619,8 @@ function updateDetailPanel() {
     return;
   }
 
-  const moveUsable = !battle.animating && !battle.abilityPhase && canUnitMoveOrRotateHull(unit);
-  const atkUsable = !battle.animating && !battle.abilityPhase && canUnitAttack(unit);
+  const moveUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitMoveOrRotateHull(unit);
+  const atkUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitAttack(unit);
   const ownerTag = unit.owner === 1 ? '1P 아군' : '2P 적군';
   const ownerCls = unit.owner === 1 ? 'p1' : 'p2';
   const buffTag = (battle.buffedUnitId === unit.id) ? ' ⚡' : '';
