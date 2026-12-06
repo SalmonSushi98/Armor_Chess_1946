@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v21</title>
+<title>armor_chess_1946-v22</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -261,7 +261,11 @@
   /* ==========================================================================
      [4] 모달 오버레이 (전투 포기 확인, 차체 선회 패드, 주사위 모달)
      ========================================================================== */
+  /* [v22] 모달이 떠 있는 동안 배경 터치·스크롤 차단 */
+  body.modal-open { overflow: hidden; }
   .modal-overlay {
+    touch-action: none;
+    overscroll-behavior: contain;
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.86);
@@ -678,6 +682,17 @@
   .unit.hull-S { border-bottom: 3.5px solid #ffd54f !important; }
   .unit.hull-W { border-left: 3.5px solid #ffd54f !important; }
   .unit.hull-E { border-right: 3.5px solid #ffd54f !important; }
+
+  /* [v22] 병과 마크 회전 래퍼 + 선회 모션용 차체 정면 표시 오버레이 */
+  .mark-rot { display: flex; justify-content: center; align-items: center; }
+  .turn-edge {
+    position: absolute;
+    inset: -1.5px;
+    border-top: 3.5px solid #ffd54f;
+    border-radius: 5px;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
 
   .class-mark-svg {
     display: block;
@@ -1560,7 +1575,7 @@
   </picture>
   <div class="intro-fallback-title">1946: 기갑 체스</div>
   <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
-  <div class="intro-version">v2.1</div>
+  <div class="intro-version">v2.2</div>
 </section>
 
 <main>
@@ -1663,7 +1678,7 @@
               <div class="ap-status">
                 <span>기동 포인트: <strong id="remMove" class="ap-pill">2</strong></span>
                 <span>사격 포인트: <strong id="remAttack" class="ap-pill">2</strong></span>
-                <span style="font-size:0.72rem; color:var(--text-muted);">(전차당 각 1회)</span>
+                <span style="font-size:0.72rem; color:var(--text-muted);">(전차당 각 1회 · 경전차 사격 2회)</span>
               </div>
 
               <div class="btn-group">
@@ -1718,8 +1733,8 @@
    [Section 1] 병과별 공통 능력치 및 SVG 도형 마크 정의
    ============================================================================ */
 const CLASS_STATS = {
-  '경전차':   { hp: 4, mov: 3, rng: 2, pen: 3, armF: 7,  armS: 5, armR: 3, hasTurret: true  },
-  '중형전차': { hp: 6, mov: 2, rng: 3, pen: 5, armF: 8,  armS: 7, armR: 5, hasTurret: true  },
+  '경전차':   { hp: 5, mov: 3, rng: 2, pen: 3, armF: 7,  armS: 5, armR: 3, hasTurret: true  },
+  '중형전차': { hp: 7, mov: 2, rng: 2, pen: 5, armF: 8,  armS: 7, armR: 5, hasTurret: true  },
   '중전차':   { hp: 8, mov: 1, rng: 3, pen: 6, armF: 10, armS: 9, armR: 7, hasTurret: true  },
   '구축전차': { hp: 4, mov: 1, rng: 4, pen: 7, armF: 6,  armS: 4, armR: 3, hasTurret: false }
 };
@@ -2060,8 +2075,48 @@ function getMovePath(unit, tr, tc) {
   return path;
 }
 
-/* 기물 DOM을 경로를 따라 부드럽게 이동시킨 뒤 onDone 호출 */
-function animateUnitAlongPath(path, onDone) {
+/* [v22] 선회 모션 준비: 차체 정면 표시(노란 변)를 별도 오버레이로 바꿔 회전시키고, 병과 마크도 함께 회전 */
+function prepareTurnVisual(el, dir) {
+  el.classList.remove('hull-' + dir);
+  const edge = document.createElement('div');
+  edge.className = 'turn-edge';
+  el.appendChild(edge);
+  const mark = el.querySelector('.mark-rot');
+  return {
+    set(angle) {
+      edge.style.transform = `rotate(${angle}deg)`;
+      if (mark) mark.style.transform = `rotate(${angle - 180}deg)`;
+    }
+  };
+}
+
+function turnDuration(delta) { return Math.abs(delta) >= 180 ? 340 : 220; }
+function easeInOut(t) { return 0.5 - Math.cos(Math.PI * t) / 2; }
+
+/* [v22] 제자리 선회 모션 (수동 차체 선회용) */
+function animateHullTurn(unit, fromDir, toDir, onDone) {
+  const boardEl = document.getElementById('board');
+  const cell = boardEl.children[unit.r * 10 + unit.c];
+  const el = cell ? cell.querySelector('.unit') : null;
+  const delta = turnDelta(fromDir, toDir);
+  if (!el || delta === 0) { onDone(); return; }
+
+  const base = HULL_ANGLE[fromDir];
+  const vis = prepareTurnVisual(el, fromDir);
+  vis.set(base);
+  const dur = turnDuration(delta);
+  const t0 = performance.now();
+  function frame(now) {
+    const t = Math.min(1, (now - t0) / dur);
+    vis.set(base + delta * easeInOut(t));
+    if (t < 1) requestAnimationFrame(frame); else onDone();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* 기물 DOM을 경로를 따라 부드럽게 이동시킨 뒤 onDone 호출
+   [v22] startDir가 주어지면 첫 구간 진행 전·꺾임 지점마다 제자리에서 선회(회전 모션)한다 */
+function animateUnitAlongPath(path, onDone, startDir) {
   const boardEl = document.getElementById('board');
   const startCell = boardEl.children[path[0].r * 10 + path[0].c];
   const el = startCell ? startCell.querySelector('.unit') : null;
@@ -2077,7 +2132,7 @@ function animateUnitAlongPath(path, onDone) {
     return { x: (rc.left + rc.width / 2 - cx) / scale, y: (rc.top + rc.height / 2 - cy) / scale };
   });
 
-  // [v19] 경로를 '직선 구간(run)'으로 분해: 방향이 바뀌는 칸에서 구간을 끊고, 꺾임 지점에서 짧게 멈춘 뒤 다음 구간 진행
+  // 경로를 '직선 구간(run)'으로 분해: 방향이 바뀌는 칸에서 구간을 끊는다
   const runs = [];
   let startIdx = 0;
   for (let i = 1; i < path.length; i++) {
@@ -2085,16 +2140,26 @@ function animateUnitAlongPath(path, onDone) {
       ((path[i + 1].r - path[i].r) !== (path[i].r - path[i - 1].r) ||
        (path[i + 1].c - path[i].c) !== (path[i].c - path[i - 1].c));
     if (i === path.length - 1 || turns) {
-      runs.push({ from: corners[startIdx], to: corners[i], cells: i - startIdx });
+      runs.push({ from: corners[startIdx], to: corners[i], cells: i - startIdx, dir: stepDir(path[startIdx], path[startIdx + 1]) });
       startIdx = i;
     }
   }
 
-  const PAUSE_MS = 120;            // 꺾임 지점 정지 시간
+  // 위상(phase) 구성: [제자리 선회] → 직진 → [제자리 선회] → 직진 …
+  const vis = startDir ? prepareTurnVisual(el, startDir) : null;
+  let curDir = startDir;
+  let curAngle = startDir ? HULL_ANGLE[startDir] : 0;
+  if (vis) vis.set(curAngle);
+
   const phases = [];
-  runs.forEach((run, k) => {
-    if (k > 0) phases.push({ pause: true, at: run.from, dur: PAUSE_MS });
-    phases.push({ pause: false, from: run.from, to: run.to, dur: 180 * run.cells + 120 });
+  runs.forEach((run) => {
+    if (vis && run.dir !== curDir) {
+      const delta = turnDelta(curDir, run.dir);
+      phases.push({ turn: true, at: run.from, fromAngle: curAngle, delta, dur: turnDuration(delta) });
+      curAngle += delta;
+      curDir = run.dir;
+    }
+    phases.push({ turn: false, from: run.from, to: run.to, dur: 180 * run.cells + 120 });
   });
   const totalDur = phases.reduce((sum, ph) => sum + ph.dur, 0);
 
@@ -2118,11 +2183,13 @@ function animateUnitAlongPath(path, onDone) {
     let pos = corners[corners.length - 1];
     for (const ph of phases) {
       if (elapsed <= acc + ph.dur) {
-        if (ph.pause) {
+        const f = Math.min(1, Math.max(0, (elapsed - acc) / ph.dur));
+        if (ph.turn) {
           pos = ph.at;
+          if (vis) vis.set(ph.fromAngle + ph.delta * easeInOut(f));
         } else {
-          const f = progress(Math.min(1, Math.max(0, (elapsed - acc) / ph.dur)));
-          pos = { x: ph.from.x + (ph.to.x - ph.from.x) * f, y: ph.from.y + (ph.to.y - ph.from.y) * f };
+          const g = progress(f);
+          pos = { x: ph.from.x + (ph.to.x - ph.from.x) * g, y: ph.from.y + (ph.to.y - ph.from.y) * g };
         }
         break;
       }
@@ -2654,6 +2721,9 @@ function startPlayerTurn(player) {
   battle.units.forEach(u => {
     u.movesUsedThisTurn = 0;
     u.attacksUsedThisTurn = 0;
+    u.evadedThisTurn = false;
+    u.postMoveRotateAvailable = false;
+    u.lastTargetId = null;
   });
 
   addLog(`--- TURN ${battle.turn} (${player}P ${myTurnNo}번째 턴) 개시 ---`);
@@ -2795,7 +2865,7 @@ function getEvasionCells(unit) {
 }
 
 function startEvasion(unit) {
-  if (getEvasionCells(unit).length === 0) return;
+  if (unit.evadedThisTurn || getEvasionCells(unit).length === 0) return;   // [v22] 턴당 1회
   battle.evasionUnitId = unit.id;
   battle.selectedUnitId = unit.id;
   battle.attackMode = false;
@@ -2862,6 +2932,23 @@ function getTotalAvailableAttackPoints() {
   return battle.remAttack + (battle.germanBonusActive ? 1 : 0);
 }
 
+/* [v22] 차체 방향 각도(N=0°, E=90°, S=180°, W=270°)와 선회 보조 */
+const HULL_ANGLE = { N: 0, E: 90, S: 180, W: 270 };
+function turnDelta(fromDir, toDir) {            // 최단 회전각(-90/+90/180)
+  let d = ((HULL_ANGLE[toDir] - HULL_ANGLE[fromDir] + 540) % 360) - 180;
+  return d === -180 ? 180 : d;
+}
+function stepDir(a, b) {                          // 인접 두 칸의 진행 방향
+  if (b.r < a.r) return 'N';
+  if (b.r > a.r) return 'S';
+  return b.c > a.c ? 'E' : 'W';
+}
+
+/* [v22] 전차당 기본 사격 횟수: 경전차 2회, 그 외 1회 (독일 버프 시 +1) */
+function getBaseShots(unit) {
+  return unit.type === '경전차' ? 2 : 1;
+}
+
 function canUnitMoveOrRotateHull(unit) {
   if (!unit || unit.owner !== battle.currentPlayer) return false;
 
@@ -2874,10 +2961,14 @@ function canUnitMoveOrRotateHull(unit) {
 function canUnitAttack(unit) {
   if (!unit || unit.owner !== battle.currentPlayer) return false;
 
-  if (isBonusUnit(unit)) {
-    return unit.attacksUsedThisTurn <= 1;
-  }
-  return unit.attacksUsedThisTurn < 1 && battle.remAttack > 0;
+  const k = unit.attacksUsedThisTurn;
+  const base = getBaseShots(unit);
+  // [v22] 경전차 연속 사격은 같은 전차만: 직전 대상이 사선·사거리 밖이거나 격파되었으면 추가 사격 불가
+  if (k >= 1 && unit.type === '경전차' && getRawAttackTargets(unit).length === 0) return false;
+  if (k === 0) return battle.remAttack > 0 || isBonusUnit(unit);  // 첫 사격: 사격 포인트 1 소모
+  if (k < base) return true;                                       // [v22] 고유 추가 사격(경전차 2번째): 포인트 소모 없음
+  if (k === base) return isBonusUnit(unit);                        // 독일 버프 보너스 사격
+  return false;
 }
 
 function getUnitAt(r, c) {
@@ -2916,6 +3007,12 @@ function getValidMoveCells(unit) {
 
 function getValidAttackTargets(unit) {
   if (!canUnitAttack(unit)) return [];
+  return getRawAttackTargets(unit);
+}
+
+/* 사격 가능 여부 검사 없이 사선·사거리 기준 대상만 계산.
+   [v22] 경전차의 2번째 이후 사격은 직전에 사격한 같은 전차만 대상으로 가능 */
+function getRawAttackTargets(unit) {
   const maxRng = unit.rng;
   const dirVectors = {
     N: [-1, 0],
@@ -2942,6 +3039,9 @@ function getValidAttackTargets(unit) {
         break;
       }
     }
+  }
+  if (unit.type === '경전차' && unit.attacksUsedThisTurn >= 1) {
+    return targets.filter(t => t.id === unit.lastTargetId);
   }
   return targets;
 }
@@ -3053,7 +3153,7 @@ function renderBoard() {
         uDiv.innerHTML = `
           ${unit.isCommander ? '<span class="cmd-crown">👑</span>' : ''}
           ${battle.buffedUnitId === unit.id ? '<span class="buff-badge">⚡</span>' : ''}
-          ${getClassMarkSvg(unit.type, 22)}
+          <span class="mark-rot" style="transform: rotate(${HULL_ANGLE[unit.hullDir] - 180}deg);">${getClassMarkSvg(unit.type, 22)}</span>
         `;
         cell.appendChild(uDiv);
       }
@@ -3172,24 +3272,35 @@ function consumeMovePointForUnit(unit) {
 }
 
 function consumeAttackPointForUnit(unit) {
-  if (isBonusUnit(unit) && (unit.attacksUsedThisTurn >= 1 || battle.remAttack <= 0)) {
-    battle.germanBonusActive = false;
-  } else {
-    battle.remAttack = Math.max(0, battle.remAttack - 1);
+  const k = unit.attacksUsedThisTurn;
+  const base = getBaseShots(unit);
+  if (k === 0) {
+    if (isBonusUnit(unit) && battle.remAttack <= 0) {
+      battle.germanBonusActive = false;
+    } else {
+      battle.remAttack = Math.max(0, battle.remAttack - 1);
+    }
+  } else if (k >= base) {
+    if (isBonusUnit(unit)) battle.germanBonusActive = false;   // 독일 (+1) 보너스 소모
   }
+  // 0 < k < base: 경전차 고유 추가 사격 → 포인트 소모 없음
   unit.attacksUsedThisTurn++;
 }
 
 function executeMove(unit, r, c, isEvasion = false) {
   const path = getMovePath(unit, r, c);
+  // [v22] 이동 방향에 맞춰 자동 선회: 최종 차체 방향 = 마지막 구간의 진행 방향
+  const finalDir = path.length >= 2 ? stepDir(path[path.length - 2], path[path.length - 1]) : unit.hullDir;
+  const startDir = unit.hullDir;
 
   if (isEvasion) {
     battle.evasionUnitId = null;   // 기동 포인트 소모 없는 비상 회피
-    addLog(`🚀 ${battle.currentPlayer}P [${unit.name}] 비상 회피 → (${r+1}행, ${c+1}열) (차체:${DIR_LABEL[unit.hullDir]} 유지)`);
+    unit.evadedThisTurn = true;
+    addLog(`🚀 ${battle.currentPlayer}P [${unit.name}] 비상 회피 → (${r+1}행, ${c+1}열) (차체:${DIR_LABEL[finalDir]})`);
     updateActionAreaUI();
   } else {
     consumeMovePointForUnit(unit);
-    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[unit.hullDir]} 유지)`);
+    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[finalDir]} 자동 선회)`);
   }
 
   // 이동 애니메이션 동안 모든 조작 잠금
@@ -3201,23 +3312,32 @@ function executeMove(unit, r, c, isEvasion = false) {
   animateUnitAlongPath(path, () => {
     unit.r = r;
     unit.c = c;
+    unit.hullDir = finalDir;
+    unit.postMoveRotateAvailable = true;   // [v22] 이동 후에도 기동 포인트 1을 소모해 수동 선회 가능
     battle.animating = false;
     setActionLock(false);
     updateHud();
     renderBoard();
-  });
+  }, startDir);
 }
 
 /* ============================================================================
    [Section 9] 차체 선회 방향 모달 및 주사위(D6 관통 / D3 수리) 처리
    ============================================================================ */
+function canRotateHullNow(unit) {
+  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  if (canUnitMoveOrRotateHull(unit)) return true;
+  return !!unit.postMoveRotateAvailable && battle.remMove > 0;   // 이동 후 선회: 기동 포인트 1 소모
+}
+
 function openHullDirModal() {
   if (battle.animating) return;
   const unit = battle.units.find(u => u.id === battle.selectedUnitId);
-  if (!canUnitMoveOrRotateHull(unit)) return;
+  if (!canRotateHullNow(unit)) return;
 
+  const costText = '기동 포인트 1 소모';
   document.getElementById('hullDirSubText').textContent =
-    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]} — 변경할 방향을 선택하세요. (기동 포인트 1 소모)`;
+    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]} — 변경할 방향을 선택하세요. (${costText})`;
 
   DIR_ORDER.forEach(d => {
     const btn = document.getElementById('dirBtn' + d);
@@ -3239,20 +3359,31 @@ function closeHullDirModal() {
 
 function confirmHullRotate(newDir) {
   const unit = battle.units.find(u => u.id === battle.selectedUnitId);
-  if (!canUnitMoveOrRotateHull(unit) || unit.hullDir === newDir) {
+  if (!canRotateHullNow(unit) || unit.hullDir === newDir) {
     closeHullDirModal();
     return;
   }
 
-  unit.hullDir = newDir;
+  const oldDir = unit.hullDir;
+  unit.postMoveRotateAvailable = false;   // 이동 후 선회 기회는 1회
   consumeMovePointForUnit(unit);
   battle.attackMode = false;
   closeHullDirModal();
 
-  addLog(`🔄 ${battle.currentPlayer}P [${unit.name}] 차체 선회 → ${DIR_LABEL[unit.hullDir]} (기동 -1)`);
+  addLog(`🔄 ${battle.currentPlayer}P [${unit.name}] 차체 선회 → ${DIR_LABEL[newDir]} (기동 -1)`);
 
+  // [v22] 제자리 선회 모션
+  battle.animating = true;
+  setActionLock(true);
   updateHud();
   renderBoard();
+  animateHullTurn(unit, oldDir, newDir, () => {
+    unit.hullDir = newDir;
+    battle.animating = false;
+    setActionLock(false);
+    updateHud();
+    renderBoard();
+  });
 }
 
 function openUsaHealDiceModal(targetUnit) {
@@ -3281,6 +3412,134 @@ function openUsaHealDiceModal(targetUnit) {
 }
 
 function initiateAttack(attacker, target) {
+  // [v22] 구축전차가 목표면 먼저 회피 판정(1d6): 5·6이면 사격이 자동으로 빗나감
+  if (target.type === '구축전차') {
+    openTdDodgeModal(attacker, target);
+    return;
+  }
+  startPenetrationRoll(attacker, target);
+}
+
+function openTdDodgeModal(attacker, target) {
+  battle.pendingDice = { mode: 'TD_DODGE', attacker, target, rolling: false, rolled: false };
+
+  document.getElementById('diceModalTitle').textContent = '🎲 회피 판정 (구축전차)';
+  document.getElementById('diceSubText').textContent =
+    `[${target.name}]이(가) 사격을 회피하려 합니다. (적: ${target.owner}P)`;
+  document.getElementById('diceBox').textContent = '🎲';
+  document.getElementById('diceBox').classList.remove('rolling');
+  document.getElementById('diceCalcInfo').innerHTML =
+    `회피 주사위가 <strong>5 또는 6</strong>이면 사격이 빗나갑니다.<br>` +
+    `1~4이면 이어서 관통 판정 주사위를 굴립니다.<br>` +
+    `<span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
+
+  const btn = document.getElementById('btnDiceAction');
+  btn.textContent = '🎲 회피 판정 굴리기';
+  btn.disabled = false;
+  btn.onclick = rollBattleDice;
+
+  document.getElementById('diceModal').style.display = 'flex';
+}
+
+function rollTdDodgeDice(pd) {
+  pd.rolling = true;
+  const diceBox = document.getElementById('diceBox');
+  const btn = document.getElementById('btnDiceAction');
+  diceBox.classList.add('rolling');
+  btn.disabled = true;
+  btn.textContent = '주사위 굴리는 중...';
+
+  let ticks = 0;
+  const interval = setInterval(() => {
+    diceBox.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
+    ticks++;
+    if (ticks < 12) return;
+
+    clearInterval(interval);
+    diceBox.classList.remove('rolling');
+    pd.rolling = false;
+    pd.rolled = true;
+
+    const dv = Math.floor(Math.random() * 6) + 1;
+    diceBox.textContent = DICE_FACES[dv - 1];
+    const missed = dv >= 5;
+
+    document.getElementById('diceCalcInfo').innerHTML = missed
+      ? `회피 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#f5c97b;">💨 회피 성공! 사격이 빗나갑니다.</div>`
+      : `회피 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#7bc0f5;">🎯 회피 실패! 관통 판정으로 진행합니다.</div>`;
+
+    btn.disabled = false;
+    if (missed) {
+      if (canChainShot(pd.attacker, pd.target, 0)) {
+        btn.textContent = '🔫 연속 사격';
+        btn.onclick = () => {
+          battle.pendingDice = null;
+          finalizeMiss(pd.attacker, pd.target, dv, true);
+          continueChainShot(pd.attacker, pd.target);
+        };
+      } else {
+        btn.textContent = '결과 확인';
+        btn.onclick = () => {
+          document.getElementById('diceModal').style.display = 'none';
+          battle.pendingDice = null;
+          finalizeMiss(pd.attacker, pd.target, dv);
+        };
+      }
+    } else {
+      btn.textContent = '관통 판정으로';
+      btn.onclick = () => startPenetrationRoll(pd.attacker, pd.target);
+    }
+  }, 65);
+}
+
+/* [v22] 회피로 사격이 빗나간 경우: 사격 1회 소모, 피해 없음, 자동 종료 후 안내 모달 */
+function finalizeMiss(attacker, target, dv, chain = false) {
+  consumeAttackPointForUnit(attacker);
+  battle.attackMode = false;
+  attacker.lastTargetId = target.id;
+
+  const atkStat = battle.stats[attacker.id];
+  if (atkStat) atkStat.shots++;
+
+  addLog(`💨 ${battle.currentPlayer}P [${attacker.name}] → [${target.name}] 사격 빗나감 (회피 주사위 ${dv})`);
+  updateHud();
+  renderBoard();
+  if (chain) return;   // [v22] 연속 사격 중간 사격은 안내 모달·회피 제안 없이 다음 사격으로
+
+  showInfoModal('💨 사격 빗나감',
+    `[${attacker.name}]의 사격이 [${target.name}]에게 빗나갔습니다.<br>` +
+    `<span style="font-size:0.82rem; color:var(--text-muted);">회피 주사위 ${dv}</span>`);
+
+  afterShot(attacker);
+}
+
+/* [v22] 경전차 연속 사격 가능 여부: 이번 사격 뒤에도 목표가 살아 있고(finalDmg 반영) 사격 기회가 남아 있을 때 */
+function canChainShot(attacker, target, finalDmg) {
+  if (attacker.type !== '경전차') return false;
+  if (target.hp - finalDmg <= 0) return false;
+  const nextIdx = attacker.attacksUsedThisTurn + 1;   // 이번 사격을 소모한 뒤의 사용 횟수
+  const base = getBaseShots(attacker);
+  if (nextIdx < base) return true;                    // 고유 추가 사격 남음
+  if (nextIdx === base) return isBonusUnit(attacker); // 독일 버프 보너스 사격
+  return false;
+}
+
+/* [v22] 같은 목표에게 바로 다음 사격 판정 시작(주사위를 즉시 굴림) */
+function continueChainShot(attacker, target) {
+  initiateAttack(attacker, target);   // 구축전차면 회피 판정, 아니면 관통 판정 모달
+  rollBattleDice();                   // 버튼을 다시 누르지 않고 바로 굴림
+}
+
+/* 사격(명중·도탄·빗나감) 직후 공통 처리: 경전차 비상 회피 기동 제안 */
+function afterShot(attacker) {
+  if (!battle.gameOver && attacker.type === '경전차' && battle.units.includes(attacker)) {
+    startEvasion(attacker);
+    updateHud();
+    renderBoard();
+  }
+}
+
+function startPenetrationRoll(attacker, target) {
   // [v20] 관통력이 장갑 이상이어도 항상 주사위를 굴린다. 피해 = 관통력 + 주사위(1~6) + 1 - 장갑 (0 이하면 도탄)
   const aspect = getHitAspect(attacker, target);
   const effectiveArmor = aspect.armor;
@@ -3326,6 +3585,7 @@ function initiateAttack(attacker, target) {
 function rollBattleDice() {
   const pd = battle.pendingDice;
   if (!pd || pd.rolling || pd.rolled) return;
+  if (pd.mode === 'TD_DODGE') { rollTdDodgeDice(pd); return; }   // [v22]
 
   pd.rolling = true;
   const diceBox = document.getElementById('diceBox');
@@ -3400,23 +3660,34 @@ function rollBattleDice() {
       document.getElementById('diceCalcInfo').innerHTML =
         `계산: 관통 <strong>${pd.effectivePen}</strong> + 주사위 <strong>${diceVal}</strong> + 1 - 장갑 <strong>${pd.effectiveArmor}</strong> = <strong>${rawDamage}</strong>${outcomeHtml}`;
 
-      btn.textContent = '결과 확인';
       btn.disabled = false;
-      btn.onclick = () => {
-        document.getElementById('diceModal').style.display = 'none';
-        battle.pendingDice = null;
-        finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog);
-      };
+      if (canChainShot(pd.attacker, pd.target, finalDmg)) {
+        // [v22] 경전차: 목표가 살아 있고 사격 기회가 남았으면 결과 확인 대신 연속 사격
+        btn.textContent = '🔫 연속 사격';
+        btn.onclick = () => {
+          battle.pendingDice = null;
+          finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog, true);
+          continueChainShot(pd.attacker, pd.target);
+        };
+      } else {
+        btn.textContent = '결과 확인';
+        btn.onclick = () => {
+          document.getElementById('diceModal').style.display = 'none';
+          battle.pendingDice = null;
+          finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog);
+        };
+      }
     }
   }, 65);
 }
 
-function finalizeAttack(attacker, target, aspect, finalDmg, detailLog) {
+function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = false) {
   const hpBefore = target.hp;
   const appliedDmg = Math.min(finalDmg, hpBefore);
   target.hp -= finalDmg;
   consumeAttackPointForUnit(attacker);
   battle.attackMode = false;
+  attacker.lastTargetId = target.id;   // [v22] 경전차 연속 사격 대상 기억
 
   // [v18] 전투 통계 기록
   const atkStat = battle.stats[attacker.id];
@@ -3434,6 +3705,13 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog) {
   }
 
   addLog(`💥 ${battle.currentPlayer}P [${attacker.name}] → [${target.name}] ${aspect.side} 사격: ${detailLog}`);
+
+  // [v22] 경전차 연속 사격 중간 사격: 목표가 살아 있으므로 파괴 모달·승패·회피 제안 없이 반영만 하고 다음 사격으로 이어짐
+  if (chain && target.hp > 0) {
+    updateHud();
+    renderBoard();
+    return;
+  }
 
   const destroyed = target.hp <= 0;
   const targetName = target.name;
@@ -3465,11 +3743,7 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog) {
   checkVictory();
 
   // [v21] 경전차는 사격 후 2칸 이내 비상 회피 기동 가능
-  if (!battle.gameOver && attacker.type === '경전차' && battle.units.includes(attacker)) {
-    startEvasion(attacker);
-    updateHud();
-    renderBoard();
-  }
+  afterShot(attacker);
 }
 
 function toggleAttackMode() {
@@ -3620,6 +3894,7 @@ function updateDetailPanel() {
   }
 
   const moveUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitMoveOrRotateHull(unit);
+  const rotUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canRotateHullNow(unit);
   const atkUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitAttack(unit);
   const ownerTag = unit.owner === 1 ? '1P 아군' : '2P 적군';
   const ownerCls = unit.owner === 1 ? 'p1' : 'p2';
@@ -3661,7 +3936,7 @@ function updateDetailPanel() {
   `;
 
   btnAtk.disabled = !atkUsable;
-  btnHull.disabled = !moveUsable;
+  btnHull.disabled = !rotUsable;
 
   if (battle.attackMode) {
     btnAtk.classList.add('attack-mode');
@@ -3708,6 +3983,21 @@ function addLog(msg) {
   setTimeout(reveal, 8000);  // 매우 느린 환경 대비 안전장치
 })();
 
+
+/* [v22] 모달이 하나라도 열려 있으면 배경(화면·인트로)을 inert 처리하고 body 스크롤을 잠가 터치가 배경에 닿지 않게 한다 */
+(function setupModalLock() {
+  const overlays = document.querySelectorAll('.modal-overlay');
+  const sync = () => {
+    const open = Array.from(overlays).some(m => m.style.display && m.style.display !== 'none');
+    document.body.classList.toggle('modal-open', open);
+    document.querySelectorAll('main, #screen-intro').forEach(el => {
+      if (open) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+    });
+  };
+  const mo = new MutationObserver(sync);
+  overlays.forEach(m => mo.observe(m, { attributes: true, attributeFilter: ['style'] }));
+  sync();
+})();
 </script>
 </body>
 </html>
