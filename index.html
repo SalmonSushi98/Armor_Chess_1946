@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v22</title>
+<title>armor_chess_1946-v23</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -97,15 +97,15 @@
     align-items: center;
     gap: 0;
     /* 버튼 중심이 일러스트 속 보드 중앙(화면 높이의 약 66%)에 오도록 배치 */
-    padding: calc(66vh - 36px) 16px 0;
-    padding-top: calc(66dvh - 36px);
+    padding: calc(66vh - 72px) 16px 0;
+    padding-top: calc(66dvh - 72px);
   }
 
   /* 모바일(세로) 화면: 버튼 중심을 화면 높이의 약 52.5%(보드 상단 바로 위)에 배치 */
   @media (orientation: portrait) {
     #screen-intro.active {
-      padding-top: calc(52.5vh - 30px);
-      padding-top: calc(52.5dvh - 30px);
+      padding-top: calc(52.5vh - 66px);
+      padding-top: calc(52.5dvh - 66px);
     }
   }
 
@@ -164,6 +164,20 @@
     letter-spacing: 1px;
   }
   #screen-intro.no-art .intro-fallback-title { display: block; }
+
+  /* [v23] 인트로 버튼 2개(연습 모드 / 온라인 전투) 세로 배치 */
+  .intro-btn-group {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .intro-btn-group .intro-start-btn { margin: 0; }
+  #screen-intro.intro-ready .intro-btn-group .intro-start-btn:nth-child(2) {
+    animation-delay: 0.42s;
+  }
 
   /* 타이틀 로고의 황동(브론즈) 금속 질감에 맞춘 버튼: 사선 광택 + 입체 테두리 + 양쪽 리벳 */
   .intro-start-btn {
@@ -607,6 +621,32 @@
   /* 사격 대상 칸: 테두리 없이 사거리 타일(.attack-range)만 표시 */
   .cell.attack-valid {
     cursor: pointer;
+  }
+
+  /* [v23] 경로 직접 그리기: 시작 가능 칸은 터치 스크롤 차단, 경로 칸은 단계 번호 표시 */
+  .cell.draw-start { touch-action: none; }
+  .cell.path-cell::before,
+  .cell.path-over::before {
+    content: attr(data-label);
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 900;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .cell.path-cell::before {
+    background: rgba(255, 213, 79, 0.42);
+    box-shadow: inset 0 0 0 2px rgba(255, 213, 79, 0.9);
+    color: #fff6c9;
+  }
+  .cell.path-over::before {
+    background: rgba(214, 69, 60, 0.52);
+    box-shadow: inset 0 0 0 2px rgba(255, 130, 118, 0.95);
+    color: #ffd9d4;
   }
 
   /* 사격 가능 거리(십자): 붉은 반투명 오버레이 (지휘전차 범위의 초록 타일과 같은 방식) */
@@ -1095,19 +1135,67 @@
     flex-shrink: 0;
   }
 
+  .deploy-side-controls button { white-space: nowrap; min-width: 0; }
   .deploy-side-controls {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    display: grid;                       /* [v23] 2x2 배열 */
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 32px;
     gap: 6px;
     width: min(92vw, 480px);
   }
 
   @media (min-width: 680px) {
     .deploy-side-controls {
-      width: 176px;
+      width: 240px;
+      align-content: space-between;
     }
   }
+
+  /* [v23] 1P/2P 편성 탭 */
+  .player-tab-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .player-tab {
+    flex: 1;
+    height: 34px;
+    border-radius: 5px;
+    border: 1.5px solid var(--border-color);
+    background: #1a1d19;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .player-tab.active[data-p="1"] {
+    background: var(--accent-blue);
+    border-color: #7bc0f5;
+    color: #fff;
+  }
+  .player-tab.active[data-p="2"] {
+    background: #9c3b3b;
+    border-color: #f59b9b;
+    color: #fff;
+  }
+
+  .save-deploy-btn {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid #5d7d4a;
+    background: #26331f;
+    color: #b8e3a0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .save-deploy-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
   .cmd-mode-btn {
     height: 32px;
@@ -1574,8 +1662,11 @@
          onerror="document.getElementById('screen-intro').classList.add('no-art')">
   </picture>
   <div class="intro-fallback-title">1946: 기갑 체스</div>
-  <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
-  <div class="intro-version">v2.2</div>
+  <div class="intro-btn-group">
+    <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
+    <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
+  </div>
+  <div class="intro-version">v2.3</div>
 </section>
 
 <main>
@@ -1585,12 +1676,16 @@
        ======================================================================== -->
   <section id="screen-deck" class="screen">
     <div class="panel">
+      <div class="player-tab-row">
+        <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
+        <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
+      </div>
       <div class="panel-header">
-        <span class="panel-title">출전 전차 편성 (<span id="deckCount">0</span> / 7대)</span>
+        <span class="panel-title"><span id="deckOwnerLabel">1P</span> 출전 전차 편성 (<span id="deckCount">0</span> / 7대)</span>
         <button class="ctrl-btn primary" style="padding:6px 14px; height:32px; font-size:0.78rem;" onclick="applyDeckToBattle()">전투 시작</button>
       </div>
       <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
-        전차 카드를 클릭해 맨 아래 두 줄(9~10행)에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
+        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
       </p>
       <div id="accCmd" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accCmd')"><span>지휘전차 능력</span><span class="acc-arrow"></span></button>
@@ -1605,7 +1700,7 @@
     <!-- 하단 2줄(9~10행) 초기 배치 미리보기 + 지휘전차 지정/선택 기물 제외/진형 배치 초기화 버튼 -->
     <div class="panel">
       <div class="panel-header stack-mobile">
-        <span class="panel-title">초기 진형 배치 미리보기 (전장 최하단 2줄: 9~10행)</span>
+        <span class="panel-title">초기 진형 배치 미리보기 (<span id="deployRowsTitle">전장 최하단 2줄: 9~10행</span>)</span>
         <span id="deployHint" style="font-size:0.72rem; color:var(--accent-gold);">카드를 눌러 기물을 추가하세요</span>
       </div>
       <div class="deploy-preview-layout">
@@ -1614,6 +1709,7 @@
           <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">👑 지휘전차 지정</button>
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
           <button id="btnClearAllDeploy" class="clear-deploy-btn" onclick="clearAllDeployments()" disabled>진형 배치 초기화</button>
+          <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">💾 진형 배치 저장</button>
         </div>
       </div>
     </div>
@@ -1815,7 +1911,12 @@ const DEFAULT_DEPLOY_SLOTS = [
    ============================================================================ */
 let playerState = {
   filterNation: '전체',
-  deployedUnits: [],
+  editingPlayer: 1,                       // [v23] 현재 편성 중인 플레이어(1P/2P)
+  decks: {                                 // [v23] 플레이어별 저장된 편성 (편성 중인 쪽은 아래 deployedUnits/commanderUid가 원본)
+    1: { deployedUnits: [], commanderUid: null },
+    2: { deployedUnits: [], commanderUid: null }
+  },
+  deployedUnits: [],                       // 현재 편성 중인 플레이어의 배치(전장 좌표: 1P r=8~9, 2P r=0~1)
   commanderUid: null,
   selectedDeployUid: null,
   commanderAssignMode: false
@@ -2238,6 +2339,11 @@ function startGameFromIntro() {
   renderDeployBoard();
 }
 
+/* [v23] 인트로: 온라인 전투는 아직 미구현 안내 */
+function openOnlineNotice() {
+  showInfoModal('🌐 온라인 전투', '아직 구현되지 않은 기능입니다.');
+}
+
 function openAbortModal() {
   if (battle.pendingDice || battle.animating) return;
   document.getElementById('abortConfirmModal').style.display = 'flex';
@@ -2314,17 +2420,81 @@ function calculateSynergies(deckTemplates) {
 /* ============================================================================
    [Section 5] 편성 화면: 배치 추가/제외/전체 초기화 및 지휘전차 지정
    ============================================================================ */
+/* [v23] 플레이어별 배치 행 / 기본 슬롯 / 편성 전환 */
+function deployRowsFor(p) { return p === 1 ? [8, 9] : [0, 1]; }
+function defaultSlotsFor(p) {
+  return p === 1 ? DEFAULT_DEPLOY_SLOTS : DEFAULT_DEPLOY_SLOTS.map(s => ({ r: 9 - s.r, c: s.c }));
+}
+
+function commitCurrentDeck() {
+  playerState.decks[playerState.editingPlayer] = {
+    deployedUnits: playerState.deployedUnits,
+    commanderUid: playerState.commanderUid
+  };
+}
+
+function switchEditingPlayer(p) {
+  if (p === playerState.editingPlayer) return;
+  commitCurrentDeck();
+  playerState.editingPlayer = p;
+  const deck = playerState.decks[p];
+  playerState.deployedUnits = deck.deployedUnits;
+  playerState.commanderUid = deck.commanderUid;
+  playerState.selectedDeployUid = null;
+  playerState.commanderAssignMode = false;
+  updateDeploySummary();
+  renderDeployBoard();
+}
+
+function updateDeployOwnerUI() {
+  const p = playerState.editingPlayer;
+  document.getElementById('tabP1').classList.toggle('active', p === 1);
+  document.getElementById('tabP2').classList.toggle('active', p === 2);
+  document.getElementById('deckOwnerLabel').textContent = p + 'P';
+  document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '맨 위 두 줄(1~2행)';
+  document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '전장 최상단 2줄: 1~2행';
+}
+
+/* [v23] 현재 편성 중인 플레이어의 배치·지휘전차를 로컬 스토리지에 저장 (1P/2P 각각 별도 키) */
+function saveDeployLayout() {
+  commitCurrentDeck();
+  const p = playerState.editingPlayer;
+  const deck = playerState.decks[p];
+  if (deck.deployedUnits.length === 0) {
+    showInfoModal('⚠️ 저장할 배치 없음', `${p}P 진형에 배치된 전차가 없습니다.`);
+    return;
+  }
+  const cmdIdx = deck.deployedUnits.findIndex(u => u.uid === deck.commanderUid);
+  const data = {
+    version: 1,
+    player: p,
+    savedAt: new Date().toISOString(),
+    units: deck.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c })),
+    commanderIndex: cmdIdx    // units 배열 내 지휘전차 위치 (미지정이면 -1)
+  };
+  try {
+    localStorage.setItem(`armorChess1946.deploy.p${p}`, JSON.stringify(data));
+    showInfoModal('💾 저장 완료',
+      `${p}P 진형 배치(${data.units.length}대)를 저장했습니다.` +
+      `<br><span style="font-size:0.82rem; color:var(--text-muted);">다음 실행 때 자동으로 불러옵니다.</span>` +
+      (cmdIdx < 0 ? `<br><span style="font-size:0.82rem; color:var(--text-muted);">지휘전차는 아직 지정되지 않았습니다.</span>` : ''));
+  } catch (e) {
+    showInfoModal('⚠️ 저장 실패', '이 브라우저에서는 저장소를 사용할 수 없습니다.');
+  }
+}
+
 function addTankToDeploy(tankId) {
   if (playerState.deployedUnits.length >= 7) {
     showInfoModal('⚠️ 편성 제한', '전차는 최대 7대까지 배치할 수 있습니다.');
     return;
   }
 
-  let spot = DEFAULT_DEPLOY_SLOTS.find(
+  const rows = deployRowsFor(playerState.editingPlayer);
+  let spot = defaultSlotsFor(playerState.editingPlayer).find(
     s => !playerState.deployedUnits.some(u => u.r === s.r && u.c === s.c)
   );
   if (!spot) {
-    for (let r = 8; r <= 9; r++) {
+    for (let r = rows[0]; r <= rows[1]; r++) {
       for (let c = 0; c < 10; c++) {
         if (!playerState.deployedUnits.some(u => u.r === r && u.c === c)) {
           spot = { r, c };
@@ -2436,7 +2606,9 @@ function renderDeployBoard() {
   remBtn.disabled = !playerState.selectedDeployUid;
   clrBtn.disabled = playerState.deployedUnits.length === 0;
 
-  for (let r = 8; r <= 9; r++) {
+  updateDeployOwnerUI();
+  const dRows = deployRowsFor(playerState.editingPlayer);
+  for (let r = dRows[0]; r <= dRows[1]; r++) {
     for (let c = 0; c < 10; c++) {
       const cell = document.createElement('div');
       const isLight = (r + c) % 2 === 0;
@@ -2572,16 +2744,23 @@ function renderGarage() {
 }
 
 function applyDeckToBattle() {
-  if (playerState.deployedUnits.length === 0) {
-    showInfoModal('⚠️ 안내', '출전할 전차를 1대 이상 배치해 주세요.');
-    return;
-  }
-  const hasValidCommander = playerState.commanderUid &&
-    playerState.deployedUnits.some(u => u.uid === playerState.commanderUid);
+  commitCurrentDeck();
 
-  if (!hasValidCommander) {
-    showInfoModal('👑 지휘전차 미지정', '지휘 전차를 지정해주세요');
-    return;
+  // [v23] 연습 모드: 1P·2P 양쪽 편성을 모두 확인 (미완성인 쪽 탭으로 자동 이동)
+  for (const p of [1, 2]) {
+    const deck = playerState.decks[p];
+    if (deck.deployedUnits.length === 0) {
+      switchEditingPlayer(p);
+      showInfoModal('⚠️ 안내', `${p}P의 출전 전차를 1대 이상 배치해 주세요.`);
+      return;
+    }
+    const hasValidCommander = deck.commanderUid &&
+      deck.deployedUnits.some(u => u.uid === deck.commanderUid);
+    if (!hasValidCommander) {
+      switchEditingPlayer(p);
+      showInfoModal('👑 지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`);
+      return;
+    }
   }
 
   showScreen('screen-battle');
@@ -2621,86 +2800,53 @@ function initBattle() {
 
   battle.units = [];
 
-  const p1Templates = playerState.deployedUnits
-    .map(u => TANK_DB.find(t => t.id === u.tankId))
-    .filter(Boolean);
+  // [v23] 1P·2P 모두 각자 편성한 덱으로 생성 (시너지·지휘전차 보너스도 각자 계산)
+  commitCurrentDeck();
+  [1, 2].forEach(owner => {
+    const deck = playerState.decks[owner];
+    const templates = deck.deployedUnits
+      .map(u => TANK_DB.find(t => t.id === u.tankId))
+      .filter(Boolean);
+    const syn = calculateSynergies(templates);
 
-  const syn1 = calculateSynergies(p1Templates);
+    deck.deployedUnits.slice(0, 7).forEach((dep, idx) => {
+      const tpl = TANK_DB.find(t => t.id === dep.tankId);
+      const st = CLASS_STATS[tpl.type];
+      const isCmd = (dep.uid === deck.commanderUid);
 
-  playerState.deployedUnits.slice(0, 7).forEach((dep, idx) => {
-    const tpl = TANK_DB.find(t => t.id === dep.tankId);
-    const st = CLASS_STATS[tpl.type];
-    const isCmd = (dep.uid === playerState.commanderUid);
+      const hpVal = st.hp + (isCmd ? syn.cmdHpBonus : 0) + (tpl.type === '중전차' ? syn.hpHeavy : 0);
 
-    const hpVal = st.hp + (isCmd ? syn1.cmdHpBonus : 0) + (tpl.type === '중전차' ? syn1.hpHeavy : 0);
-
-    battle.units.push({
-      id: 'u1_' + idx,
-      owner: 1,
-      isCommander: isCmd,
-      name: tpl.name,
-      nation: tpl.nation,
-      type: tpl.type,
-      illust: tpl.illust,
-      hasTurret: st.hasTurret,
-      hp: hpVal,
-      maxHp: hpVal,
-      mov: st.mov + (tpl.type === '중형전차' ? syn1.movMed : 0),
-      rng: st.rng,
-      pen: st.pen + (tpl.type === '구축전차' ? syn1.penTd : 0),
-      armF: st.armF,
-      armS: st.armS,
-      armR: st.armR,
-      r: dep.r,
-      c: dep.c,
-      hullDir: 'N',
-      movesUsedThisTurn: 0,
-      attacksUsedThisTurn: 0
-    });
-  });
-
-  const enemyPresets = [
-    { tid: 'ussr_bt7',   r: 1, c: 2, isCmd: false },
-    { tid: 'ussr_t3485', r: 1, c: 3, isCmd: false },
-    { tid: 'ussr_t3485', r: 1, c: 4, isCmd: false },
-    { tid: 'ussr_t3485', r: 1, c: 5, isCmd: false },
-    { tid: 'ussr_su100', r: 1, c: 6, isCmd: false },
-    { tid: 'ussr_bt7',   r: 1, c: 7, isCmd: false },
-    { tid: 'ussr_is2',   r: 0, c: 5, isCmd: true }
-  ];
-
-  enemyPresets.forEach((ep, idx) => {
-    const tpl = TANK_DB.find(t => t.id === ep.tid);
-    const st = CLASS_STATS[tpl.type];
-    battle.units.push({
-      id: 'u2_' + idx,
-      owner: 2,
-      isCommander: ep.isCmd,
-      name: tpl.name,
-      nation: tpl.nation,
-      type: tpl.type,
-      illust: tpl.illust,
-      hasTurret: st.hasTurret,
-      hp: st.hp,
-      maxHp: st.hp,
-      mov: st.mov,
-      rng: st.rng,
-      pen: st.pen,
-      armF: st.armF,
-      armS: st.armS,
-      armR: st.armR,
-      r: ep.r,
-      c: ep.c,
-      hullDir: 'S',
-      movesUsedThisTurn: 0,
-      attacksUsedThisTurn: 0
+      battle.units.push({
+        id: `u${owner}_${idx}`,
+        owner,
+        isCommander: isCmd,
+        name: tpl.name,
+        nation: tpl.nation,
+        type: tpl.type,
+        illust: tpl.illust,
+        hasTurret: st.hasTurret,
+        hp: hpVal,
+        maxHp: hpVal,
+        mov: st.mov + (tpl.type === '중형전차' ? syn.movMed : 0),
+        rng: st.rng,
+        pen: st.pen + (tpl.type === '구축전차' ? syn.penTd : 0),
+        armF: st.armF,
+        armS: st.armS,
+        armR: st.armR,
+        r: dep.r,
+        c: dep.c,
+        hullDir: owner === 1 ? 'N' : 'S',
+        movesUsedThisTurn: 0,
+        attacksUsedThisTurn: 0
+      });
     });
   });
 
   battle.units.forEach(registerUnitStats);
 
   document.getElementById('battleLog').innerHTML = '';
-  addLog(`전투 개시 (10×10 일반 전장)!`);
+  addLog(`전투 개시 (10×10 일반 전장, 연습 모드)!`);
+  addLog(`💡 이동: 기물을 선택한 뒤 기물 바로 옆 칸에서 드래그해 경로를 그리고 손을 떼세요.`);
   startPlayerTurn(1);
 }
 
@@ -3108,6 +3254,18 @@ function renderBoard() {
     selectedUnit.owner === battle.currentPlayer && battle.attackMode && canUnitAttack(selectedUnit))
     ? getAttackRangeCells(selectedUnit) : [];
 
+  // [v23] 경로 그리기 시작 가능 칸(기물 자신 + 상하좌우 빈 칸)
+  const drawStartKeys = new Set();
+  const drawCtx = getDrawContext();
+  if (drawCtx) {
+    const du = drawCtx.unit;
+    drawStartKeys.add(du.r * 10 + du.c);
+    MOVE_DIRS.forEach(([dr, dc]) => {
+      const nr = du.r + dr, nc = du.c + dc;
+      if (nr >= 0 && nr < 10 && nc >= 0 && nc < 10 && !getUnitAt(nr, nc)) drawStartKeys.add(nr * 10 + nc);
+    });
+  }
+
   let abilityRangeCells = [];
   if (battle.abilityPhase) {
     const cmd = battle.units.find(u => u.owner === battle.currentPlayer && u.isCommander);
@@ -3133,6 +3291,9 @@ function renderBoard() {
       }
       if (validMoves.some(m => m.r === r && m.c === c)) {
         cell.classList.add('move-valid');
+      }
+      if (drawStartKeys.has(r * 10 + c)) {
+        cell.classList.add('draw-start');   // [v23] 경로 그리기 시작 가능 칸
       }
       if (attackRangeCells.some(a => a.r === r && a.c === c)) {
         cell.classList.add('attack-range');
@@ -3171,14 +3332,8 @@ function onCellClick(r, c) {
 
   const clickedUnit = getUnitAt(r, c);
 
-  // [v21] 경전차 비상 회피 기동 단계: 이동 가능 칸 클릭 시 이동, 그 외 클릭은 무시
-  if (battle.evasionUnitId) {
-    const eu = battle.units.find(u => u.id === battle.evasionUnitId);
-    if (eu && getEvasionCells(eu).some(m => m.r === r && m.c === c)) {
-      executeMove(eu, r, c, true);
-    }
-    return;
-  }
+  // [v21] 경전차 비상 회피 기동 단계: [v23] 칸 터치 이동은 폐지, 경로 드래그로만 이동 (그 외 클릭은 무시)
+  if (battle.evasionUnitId) return;
 
   if (battle.abilityPhase) {
     const cmd = battle.units.find(u => u.owner === battle.currentPlayer && u.isCommander);
@@ -3238,12 +3393,10 @@ function onCellClick(r, c) {
     }
   }
 
+  // [v23] 도착 지점 터치 이동은 폐지: 이동 가능 칸을 탭해도 이동·선택 해제 없이 무시 (이동은 경로 드래그로만)
   if (selectedUnit && selectedUnit.owner === battle.currentPlayer && !battle.attackMode) {
     const moves = getValidMoveCells(selectedUnit);
-    if (moves.some(m => m.r === r && m.c === c)) {
-      executeMove(selectedUnit, r, c);
-      return;
-    }
+    if (moves.some(m => m.r === r && m.c === c)) return;
   }
 
   if (clickedUnit) {
@@ -3287,8 +3440,8 @@ function consumeAttackPointForUnit(unit) {
   unit.attacksUsedThisTurn++;
 }
 
-function executeMove(unit, r, c, isEvasion = false) {
-  const path = getMovePath(unit, r, c);
+function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
+  const path = pathOverride || getMovePath(unit, r, c);   // [v23] 직접 그린 경로가 있으면 그대로 사용
   // [v22] 이동 방향에 맞춰 자동 선회: 최종 차체 방향 = 마지막 구간의 진행 방향
   const finalDir = path.length >= 2 ? stepDir(path[path.length - 2], path[path.length - 1]) : unit.hullDir;
   const startDir = unit.hullDir;
@@ -3983,6 +4136,199 @@ function addLog(msg) {
   setTimeout(reveal, 8000);  // 매우 느린 환경 대비 안전장치
 })();
 
+
+/* ============================================================================
+   [v23] 이동 경로 직접 그리기
+   - 기물을 선택한 뒤 기물 바로 옆 칸(또는 기물 자신)에서 드래그해 칸을 이어 경로를 그리고, 손을 떼면 그 경로대로 이동한다.
+   - 마지막 구간의 진행 방향이 최종 차체 방향이 되므로 '좌→상'과 '상→좌'의 결과가 달라진다.
+   - 기동 가능 거리(칸)를 넘겨 그리면 이동하지 않고 안내 모달을 띄운다.
+   ============================================================================ */
+const pathDraw = { active: false, unit: null, cells: [], maxSteps: 0, isEvasion: false, pointerId: null, suppressClick: false };
+const ARROW_OF_DIR = { N: '▲', E: '▶', S: '▼', W: '◀' };
+
+function getDrawContext() {
+  if (battle.gameOver || battle.pendingDice || battle.animating || battle.abilityPhase) return null;
+  if (battle.evasionUnitId) {
+    const eu = battle.units.find(u => u.id === battle.evasionUnitId);
+    return eu ? { unit: eu, maxSteps: 2, isEvasion: true } : null;
+  }
+  const u = battle.units.find(x => x.id === battle.selectedUnitId);
+  if (!u || u.owner !== battle.currentPlayer || battle.attackMode) return null;
+  if (getValidMoveCells(u).length === 0) return null;
+  return { unit: u, maxSteps: u.mov, isEvasion: false };
+}
+
+function boardCellFromEvent(e) {
+  const board = document.getElementById('board');
+  const rect = board.getBoundingClientRect();
+  const x0 = rect.left + board.clientLeft;
+  const y0 = rect.top + board.clientTop;
+  const cw = board.clientWidth / 10;
+  const ch = board.clientHeight / 10;
+  const c = Math.floor((e.clientX - x0) / cw);
+  const r = Math.floor((e.clientY - y0) / ch);
+  if (r < 0 || r > 9 || c < 0 || c > 9) return null;
+  return { r, c };
+}
+
+function updatePathVisual() {
+  const board = document.getElementById('board');
+  board.querySelectorAll('.path-cell, .path-over').forEach(el => {
+    el.classList.remove('path-cell', 'path-over');
+    el.removeAttribute('data-label');
+  });
+  const cells = pathDraw.cells;
+  cells.forEach((p, i) => {
+    if (i === 0) return;
+    const el = board.children[p.r * 10 + p.c];
+    if (!el) return;
+    el.classList.add(i > pathDraw.maxSteps ? 'path-over' : 'path-cell');
+    const label = (i === cells.length - 1) ? `${i}${ARROW_OF_DIR[stepDir(cells[i - 1], p)]}` : String(i);
+    el.setAttribute('data-label', label);
+  });
+}
+
+function endPathDraw() {
+  pathDraw.active = false;
+  window.removeEventListener('pointermove', onPathPointerMove);
+  window.removeEventListener('pointerup', onPathPointerUp);
+  window.removeEventListener('pointercancel', onPathPointerCancel);
+}
+
+function onPathPointerMove(e) {
+  if (!pathDraw.active || e.pointerId !== pathDraw.pointerId) return;
+  const pos = boardCellFromEvent(e);
+  if (!pos) return;
+  const cells = pathDraw.cells;
+  const last = cells[cells.length - 1];
+  if (pos.r === last.r && pos.c === last.c) return;
+
+  // 이미 지난 칸으로 돌아오면 그 칸까지 경로를 되감기 (바로 직전 칸 포함)
+  const idx = cells.findIndex(p => p.r === pos.r && p.c === pos.c);
+  if (idx >= 0) {
+    cells.length = idx + 1;
+    updatePathVisual();
+    return;
+  }
+
+  // 새 칸: 마지막 칸과 상하좌우로 인접하고 비어 있을 때만 이어 붙임 (대각선 건너뛰기는 무시)
+  const adjacent = Math.abs(pos.r - last.r) + Math.abs(pos.c - last.c) === 1;
+  if (adjacent && !getUnitAt(pos.r, pos.c)) {
+    cells.push({ r: pos.r, c: pos.c });
+    updatePathVisual();
+  }
+}
+
+function onPathPointerUp(e) {
+  if (!pathDraw.active || e.pointerId !== pathDraw.pointerId) return;
+  const { unit, cells, maxSteps, isEvasion } = pathDraw;
+  endPathDraw();
+
+  const steps = cells.length - 1;
+  const board = document.getElementById('board');
+  board.querySelectorAll('.path-cell, .path-over').forEach(el => {
+    el.classList.remove('path-cell', 'path-over');
+    el.removeAttribute('data-label');
+  });
+  if (steps <= 0) return;            // 기물만 눌렀다 뗀 경우: 일반 클릭(선택/해제)으로 처리
+
+  pathDraw.suppressClick = true;     // 곧 발생하는 click 이 경로 이동과 중복 처리되지 않도록 차단
+  setTimeout(() => { pathDraw.suppressClick = false; }, 400);
+
+  if (steps > maxSteps) {
+    showInfoModal('🚫 기동 거리 초과',
+      `[${unit.name}]의 ${isEvasion ? '비상 회피 가능 거리' : '기동 가능 거리'}는 <strong>${maxSteps}칸</strong>입니다.<br>` +
+      `<span style="font-size:0.82rem; color:var(--text-muted);">그린 경로: ${steps}칸 — 이동하지 않았습니다.</span>`);
+    return;
+  }
+  const end = cells[cells.length - 1];
+  executeMove(unit, end.r, end.c, isEvasion, cells.map(p => ({ r: p.r, c: p.c })));
+}
+
+function onPathPointerCancel(e) {
+  if (!pathDraw.active || e.pointerId !== pathDraw.pointerId) return;
+  endPathDraw();
+  document.getElementById('board').querySelectorAll('.path-cell, .path-over').forEach(el => {
+    el.classList.remove('path-cell', 'path-over');
+    el.removeAttribute('data-label');
+  });
+}
+
+(function setupPathDrawing() {
+  const board = document.getElementById('board');
+
+  board.addEventListener('pointerdown', e => {
+    if (pathDraw.active) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const ctx = getDrawContext();
+    if (!ctx) return;
+    const pos = boardCellFromEvent(e);
+    if (!pos) return;
+
+    const u = ctx.unit;
+    const isOwn = (pos.r === u.r && pos.c === u.c);
+    const isAdjEmpty = Math.abs(pos.r - u.r) + Math.abs(pos.c - u.c) === 1 && !getUnitAt(pos.r, pos.c);
+    if (!isOwn && !isAdjEmpty) return;
+
+    pathDraw.active = true;
+    pathDraw.unit = u;
+    pathDraw.maxSteps = ctx.maxSteps;
+    pathDraw.isEvasion = ctx.isEvasion;
+    pathDraw.pointerId = e.pointerId;
+    pathDraw.cells = isOwn ? [{ r: u.r, c: u.c }] : [{ r: u.r, c: u.c }, { r: pos.r, c: pos.c }];
+    window.addEventListener('pointermove', onPathPointerMove);
+    window.addEventListener('pointerup', onPathPointerUp);
+    window.addEventListener('pointercancel', onPathPointerCancel);
+    updatePathVisual();
+  });
+
+  // 경로 이동이 실행된 직후의 click 은 셀 핸들러에 도달하지 못하게 캡처 단계에서 차단
+  board.addEventListener('click', e => {
+    if (pathDraw.suppressClick) {
+      pathDraw.suppressClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+})();
+
+/* [v23] 저장해 둔 진형 배치(1P/2P)를 실행할 때 자동으로 불러와 편성 상태에 채움 */
+function loadSavedDecks() {
+  [1, 2].forEach(p => {
+    try {
+      const raw = localStorage.getItem(`armorChess1946.deploy.p${p}`);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.units)) return;
+
+      const rows = deployRowsFor(p);
+      const used = new Set();
+      const units = [];
+      let commanderUid = null;
+
+      data.units.slice(0, 7).forEach((u, idx) => {
+        if (!u || !TANK_DB.some(t => t.id === u.tankId)) return;
+        if (!Number.isInteger(u.r) || !Number.isInteger(u.c)) return;
+        if (u.r < rows[0] || u.r > rows[1] || u.c < 0 || u.c > 9) return;
+        const key = u.r * 10 + u.c;
+        if (used.has(key)) return;
+        used.add(key);
+        const uid = 'dep_' + (deployUidCounter++);
+        units.push({ uid, tankId: u.tankId, r: u.r, c: u.c });
+        if (idx === data.commanderIndex) commanderUid = uid;
+      });
+
+      playerState.decks[p] = { deployedUnits: units, commanderUid };
+    } catch (e) {
+      // 저장 데이터가 손상되었거나 저장소 사용 불가: 빈 편성으로 시작
+    }
+  });
+  // 편성 중인 덱(기본 1P)에 반영
+  const cur = playerState.decks[playerState.editingPlayer];
+  playerState.deployedUnits = cur.deployedUnits;
+  playerState.commanderUid = cur.commanderUid;
+}
+loadSavedDecks();
 
 /* [v22] 모달이 하나라도 열려 있으면 배경(화면·인트로)을 inert 처리하고 body 스크롤을 잠가 터치가 배경에 닿지 않게 한다 */
 (function setupModalLock() {
