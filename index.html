@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v24</title>
+<title>armor_chess_1946-v26</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1670,6 +1670,7 @@
       <div id="diceCalcInfo" class="dice-calc-info"></div>
     </div>
     <button id="btnDiceAction" class="ctrl-btn primary" style="width:100%; height:42px; font-size:0.86rem;" onclick="rollBattleDice()">주사위 굴리기</button>
+    <button id="btnDiceSecondary" class="ctrl-btn" style="display:none; width:100%; height:38px; font-size:0.82rem; margin-top:8px;">결과 확인</button>
   </div>
 </div>
 
@@ -1713,7 +1714,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
     <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
   </div>
-  <div class="intro-version">v2.4</div>
+  <div class="intro-version">v2.6</div>
 </section>
 
 <main>
@@ -1728,7 +1729,7 @@
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
       </div>
       <div class="panel-header">
-        <span class="panel-title"><span id="deckOwnerLabel">1P</span> 출전 전차 편성 (<span id="deckCount">0</span> / 7대)</span>
+        <span class="panel-title"><span id="deckOwnerLabel">1P</span> 출전 전차 편성 (<span id="deckCount">0</span> / <span id="deckMax">7</span>대)</span>
         <button class="ctrl-btn primary" style="padding:6px 14px; height:32px; font-size:0.78rem;" onclick="applyDeckToBattle()">전투 시작</button>
       </div>
       <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
@@ -1761,17 +1762,17 @@
       </div>
     </div>
 
-    <!-- 국가별 대표 전차 목록 -->
+    <!-- [v25] 출전 국가 선택 + 해당 국가 전차 목록 -->
     <div class="panel">
       <div class="panel-header">
-        <span class="panel-title">국가별 대표 전차 목록</span>
+        <span class="panel-title"><span id="garageOwnerLabel">1P</span> 출전 국가 선택</span>
       </div>
       <div class="nation-filter-row">
-        <button class="filter-chip active" onclick="setNationFilter('전체', this)">전체</button>
-        <button class="filter-chip" onclick="setNationFilter('독일', this)">독일</button>
-        <button class="filter-chip" onclick="setNationFilter('미국', this)">미국</button>
-        <button class="filter-chip" onclick="setNationFilter('소련', this)">소련</button>
+        <button class="filter-chip active" data-nation="독일" onclick="setDeckNation('독일')">🇩🇪 독일</button>
+        <button class="filter-chip" data-nation="미국" onclick="setDeckNation('미국')">🇺🇸 미국</button>
+        <button class="filter-chip" data-nation="소련" onclick="setDeckNation('소련')">🇷🇺 소련</button>
       </div>
+      <p id="rosterInfo" style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;"></p>
       <div id="garageGrid" class="roster-grid"></div>
     </div>
   </section>
@@ -1819,7 +1820,7 @@
             <!-- [상태 B] 일반 행동 조작 UI -->
             <div id="normalActionControls" class="normal-action-controls">
               <div class="ap-status">
-                <span>기동 포인트: <strong id="remMove" class="ap-pill">2</strong></span>
+                <span>기동 포인트: <strong id="remMove" class="ap-pill">12</strong></span>
                 <span>사격 포인트: <strong id="remAttack" class="ap-pill">2</strong></span>
                 <span style="font-size:0.72rem; color:var(--text-muted);">(전차당 각 1회 · 경전차 사격 2회)</span>
               </div>
@@ -1934,10 +1935,21 @@ const TANK_DB = [
 ];
 
 const COMMANDER_ABILITY_INFO = {
-  '독일': '🇩🇪 [독일 지휘관 - 전격 지휘] 턴 시작 시 주변 3칸 이내 아군 전차 1대에 버프 부여 → 전체 기동·사격 포인트 (+1) 증가 및 해당 전차 연속 2회 이동 또는 사격 가능',
-  '소련': '🇷🇺 [소련 지휘관 - 예비대 투입] 전투 시작 시 맨 뒷줄(10행) 원하는 위치에 T-34 소환. 파괴 시 3번째 돌아오는 내 턴 시작에 맨 뒷줄 재소환',
+  '독일': '🇩🇪 [독일 지휘관 - 전격 지휘] 턴 시작 시 주변 3칸 이내 아군 전차 1대에 버프 부여 → 전체 기동·사격 포인트 (+1) 증가 및 해당 전차 연속 2회 이동 또는 사격 가능 (경전차는 2연속 사격을 2번: 같은 대상 4연속 또는 서로 다른 대상 2+2)',
+  '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음',
   '미국': '🇺🇸 [미국 지휘관 - 야전 정비] 턴 시작 시 반경 2칸(대각선 포함) 이내 아군 전차 1대를 지정해 D3 주사위(1~3) 결과만큼 내구도 회복'
 };
+
+/* [v25] 국가별 병과 편성 한도 (한 플레이어는 한 국가만 선택, 병과별 최대 대수) */
+const NATION_ROSTER = {
+  '독일': { '중전차': 2, '중형전차': 2, '구축전차': 2, '경전차': 1 },
+  '미국': { '중전차': 1, '중형전차': 3, '구축전차': 2, '경전차': 1 },
+  '소련': { '중전차': 3, '중형전차': 3, '구축전차': 2, '경전차': 2 }
+};
+function nationMaxUnits(nation) {
+  return Object.values(NATION_ROSTER[nation]).reduce((a, b) => a + b, 0);
+}
+const CLASS_ORDER = ['중전차', '중형전차', '구축전차', '경전차'];
 
 const DIR_ORDER = ['N', 'E', 'S', 'W'];
 const DIR_LABEL = { N: '상', E: '우', S: '하', W: '좌' };
@@ -1950,18 +1962,21 @@ const DEFAULT_DEPLOY_SLOTS = [
   { r: 8, c: 6 },
   { r: 8, c: 2 },
   { r: 8, c: 7 },
-  { r: 9, c: 4 }
+  { r: 9, c: 4 },
+  { r: 8, c: 1 },
+  { r: 8, c: 8 },
+  { r: 9, c: 5 }
 ];
 
 /* ============================================================================
    [Section 3] 전역 상태 객체 (playerState / battle)
    ============================================================================ */
 let playerState = {
-  filterNation: '전체',
+  nation: '독일',                          // [v25] 현재 편성 중인 플레이어가 고른 국가
   editingPlayer: 1,                       // [v23] 현재 편성 중인 플레이어(1P/2P)
   decks: {                                 // [v23] 플레이어별 저장된 편성 (편성 중인 쪽은 아래 deployedUnits/commanderUid가 원본)
-    1: { deployedUnits: [], commanderUid: null },
-    2: { deployedUnits: [], commanderUid: null }
+    1: { nation: '독일', deployedUnits: [], commanderUid: null },
+    2: { nation: '독일', deployedUnits: [], commanderUid: null }
   },
   deployedUnits: [],                       // 현재 편성 중인 플레이어의 배치(전장 좌표: 1P r=8~9, 2P r=0~1)
   commanderUid: null,
@@ -1977,7 +1992,7 @@ let battle = {
   playerTurnCount: { 1: 0, 2: 0 },
   maxTurns: 25,
   currentPlayer: 1,
-  remMove: 2,
+  remMove: 12,
   remAttack: 2,
   selectedUnitId: null,
   attackMode: false,
@@ -1987,10 +2002,6 @@ let battle = {
   abilityPhase: null,
   buffedUnitId: null,
   germanBonusActive: false,
-  sovietSpawnState: {
-    1: { activeUnitId: null, respawnAtTurn: 1, initialDone: false },
-    2: { activeUnitId: null, respawnAtTurn: 1, initialDone: false }
-  },
   animating: false,   // [v18] 기물 이동 애니메이션 진행 중 여부 (true면 모든 조작 잠금)
   stats: {},          // [v18] 전차별 전투 통계 (unit.id → 통계 객체)
   result: null        // [v18] 전투 결과 { title, text }
@@ -2475,6 +2486,7 @@ function defaultSlotsFor(p) {
 
 function commitCurrentDeck() {
   playerState.decks[playerState.editingPlayer] = {
+    nation: playerState.nation,
     deployedUnits: playerState.deployedUnits,
     commanderUid: playerState.commanderUid
   };
@@ -2485,12 +2497,12 @@ function switchEditingPlayer(p) {
   commitCurrentDeck();
   playerState.editingPlayer = p;
   const deck = playerState.decks[p];
+  playerState.nation = deck.nation || '독일';
   playerState.deployedUnits = deck.deployedUnits;
   playerState.commanderUid = deck.commanderUid;
   playerState.selectedDeployUid = null;
   playerState.commanderAssignMode = false;
-  updateDeploySummary();
-  renderDeployBoard();
+  renderGarage();
 }
 
 function updateDeployOwnerUI() {
@@ -2498,6 +2510,7 @@ function updateDeployOwnerUI() {
   document.getElementById('tabP1').classList.toggle('active', p === 1);
   document.getElementById('tabP2').classList.toggle('active', p === 2);
   document.getElementById('deckOwnerLabel').textContent = p + 'P';
+  document.getElementById('garageOwnerLabel').textContent = p + 'P';
   document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '맨 위 두 줄(1~2행)';
   document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '전장 최상단 2줄: 1~2행';
 }
@@ -2513,8 +2526,9 @@ function saveDeployLayout() {
   }
   const cmdIdx = deck.deployedUnits.findIndex(u => u.uid === deck.commanderUid);
   const data = {
-    version: 1,
+    version: 2,
     player: p,
+    nation: deck.nation,
     savedAt: new Date().toISOString(),
     units: deck.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c })),
     commanderIndex: cmdIdx    // units 배열 내 지휘전차 위치 (미지정이면 -1)
@@ -2530,9 +2544,24 @@ function saveDeployLayout() {
   }
 }
 
+function countDeployedOfType(type) {
+  return playerState.deployedUnits.filter(u => {
+    const t = TANK_DB.find(x => x.id === u.tankId);
+    return t && t.type === type;
+  }).length;
+}
+
 function addTankToDeploy(tankId) {
-  if (playerState.deployedUnits.length >= 7) {
-    showInfoModal('⚠️ 편성 제한', '전차는 최대 7대까지 배치할 수 있습니다.');
+  const addTpl = TANK_DB.find(t => t.id === tankId);
+  if (!addTpl || addTpl.nation !== playerState.nation) return;
+  const maxUnits = nationMaxUnits(playerState.nation);
+  if (playerState.deployedUnits.length >= maxUnits) {
+    showInfoModal('⚠️ 편성 제한', `${playerState.nation}은(는) 전차를 최대 ${maxUnits}대까지 배치할 수 있습니다.`);
+    return;
+  }
+  const classLimit = NATION_ROSTER[playerState.nation][addTpl.type];
+  if (countDeployedOfType(addTpl.type) >= classLimit) {
+    showInfoModal('⚠️ 병과 제한', `${playerState.nation}은(는) ${addTpl.type}를 최대 ${classLimit}대까지 편성할 수 있습니다.`);
     return;
   }
 
@@ -2559,8 +2588,7 @@ function addTankToDeploy(tankId) {
     c: spot.c
   };
   playerState.deployedUnits.push(newUnit);
-  updateDeploySummary();
-  renderDeployBoard();
+  renderGarage();
 }
 
 function toggleCommanderAssignMode() {
@@ -2581,8 +2609,7 @@ function removeSelectedDeployUnit() {
     playerState.commanderUid = null;
   }
   playerState.selectedDeployUid = null;
-  updateDeploySummary();
-  renderDeployBoard();
+  renderGarage();
 }
 
 function clearAllDeployments() {
@@ -2591,12 +2618,12 @@ function clearAllDeployments() {
   playerState.commanderUid = null;
   playerState.selectedDeployUid = null;
   playerState.commanderAssignMode = false;
-  updateDeploySummary();
-  renderDeployBoard();
+  renderGarage();
 }
 
 function updateDeploySummary() {
   document.getElementById('deckCount').textContent = playerState.deployedUnits.length;
+  document.getElementById('deckMax').textContent = nationMaxUnits(playerState.nation);
   const deckTemplates = playerState.deployedUnits
     .map(u => TANK_DB.find(t => t.id === u.tankId))
     .filter(Boolean);
@@ -2605,7 +2632,7 @@ function updateDeploySummary() {
 
   const cmdDep = playerState.deployedUnits.find(u => u.uid === playerState.commanderUid);
   const cmdTpl = cmdDep ? TANK_DB.find(t => t.id === cmdDep.tankId) : null;
-  const activeNation = cmdTpl ? cmdTpl.nation : null;
+  const activeNation = cmdTpl ? cmdTpl.nation : null;   // [v25] 한 덱은 한 국가라 지휘전차 국가 = 선택 국가
 
   // 지휘전차 능력 목록 (지휘전차 국가의 능력만 '(적용됨)' + 굵은 글씨)
   const cmdListEl = document.getElementById('cmdAbilityList');
@@ -2724,25 +2751,48 @@ function onDeployCellClick(r, c, occupant) {
   }
 }
 
-function setNationFilter(nation, btnEl) {
-  playerState.filterNation = nation;
-  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-  if (btnEl) btnEl.classList.add('active');
+/* [v25] 출전 국가 변경: 다른 국가 전차는 쓸 수 없으므로 배치를 초기화한다 */
+function setDeckNation(nation) {
+  if (!NATION_ROSTER[nation] || nation === playerState.nation) return;
+  const hadUnits = playerState.deployedUnits.length > 0;
+  playerState.nation = nation;
+  playerState.deployedUnits = [];
+  playerState.commanderUid = null;
+  playerState.selectedDeployUid = null;
+  playerState.commanderAssignMode = false;
+  commitCurrentDeck();
   renderGarage();
+  if (hadUnits) {
+    showInfoModal('🔄 국가 변경', `${playerState.editingPlayer}P 출전 국가를 ${nation}(으)로 변경하여 진형 배치를 초기화했습니다.`);
+  }
 }
 
 function renderGarage() {
   const grid = document.getElementById('garageGrid');
   grid.innerHTML = '';
 
-  const list = playerState.filterNation === '전체'
-    ? TANK_DB
-    : TANK_DB.filter(t => t.nation === playerState.filterNation);
+  const nation = playerState.nation;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.nation === nation));
+
+  const roster = NATION_ROSTER[nation];
+  const infoEl = document.getElementById('rosterInfo');
+  if (infoEl) {
+    infoEl.textContent = `${nation} 편성 한도(최대 ${nationMaxUnits(nation)}대): ` +
+      CLASS_ORDER.map(t => `${t} ${roster[t]}`).join(' · ');
+  }
+
+  const list = CLASS_ORDER
+    .map(type => TANK_DB.find(t => t.nation === nation && t.type === type))
+    .filter(Boolean);
 
   list.forEach(tpl => {
     const st = CLASS_STATS[tpl.type];
+    const limit = roster[tpl.type];
+    const used = countDeployedOfType(tpl.type);
+    const full = used >= limit;
     const card = document.createElement('div');
     card.className = 'tank-card';
+    if (full) card.style.opacity = '0.45';
     card.innerHTML = `
       <div class="tank-card-top">
         <div class="badge-row">
@@ -2755,7 +2805,7 @@ function renderGarage() {
           관통 ${st.pen} | 장갑 ${st.armF}/${st.armS}/${st.armR}
         </div>
       </div>
-      <div class="card-add-hint">+ 클릭하여 배치 추가</div>
+      <div class="card-add-hint">${full ? '편성 완료' : '+ 클릭하여 배치 추가'} (${used}/${limit})</div>
     `;
     card.onclick = () => addTankToDeploy(tpl.id);
     grid.appendChild(card);
@@ -2796,7 +2846,7 @@ function initBattle() {
   battle.turn = 1;
   battle.playerTurnCount = { 1: 0, 2: 0 };
   battle.currentPlayer = 1;
-  battle.remMove = 2;
+  battle.remMove = 12;
   battle.remAttack = 2;
   battle.selectedUnitId = null;
   battle.attackMode = false;
@@ -2811,10 +2861,6 @@ function initBattle() {
   battle.abilityPhase = null;
   battle.buffedUnitId = null;
   battle.germanBonusActive = false;
-  battle.sovietSpawnState = {
-    1: { activeUnitId: null, respawnAtTurn: 1, initialDone: false },
-    2: { activeUnitId: null, respawnAtTurn: 1, initialDone: false }
-  };
 
   document.getElementById('diceModal').style.display = 'none';
   document.getElementById('hullDirModal').style.display = 'none';
@@ -2831,7 +2877,7 @@ function initBattle() {
       .filter(Boolean);
     const syn = calculateSynergies(templates);
 
-    deck.deployedUnits.slice(0, 7).forEach((dep, idx) => {
+    deck.deployedUnits.slice(0, 10).forEach((dep, idx) => {
       const tpl = TANK_DB.find(t => t.id === dep.tankId);
       const st = CLASS_STATS[tpl.type];
       const isCmd = (dep.uid === deck.commanderUid);
@@ -2877,7 +2923,7 @@ function startPlayerTurn(player) {
   battle.playerTurnCount[player]++;
   const myTurnNo = battle.playerTurnCount[player];
 
-  battle.remMove = 2;
+  battle.remMove = 12;
   battle.remAttack = 2;
   battle.selectedUnitId = null;
   battle.attackMode = false;
@@ -2890,7 +2936,6 @@ function startPlayerTurn(player) {
     u.movesUsedThisTurn = 0;
     u.attacksUsedThisTurn = 0;
     u.evadedThisTurn = false;
-    u.postMoveRotateAvailable = false;
     u.lastTargetId = null;
   });
 
@@ -2910,24 +2955,8 @@ function startPlayerTurn(player) {
         battle.abilityPhase = 'USA_HEAL';
         addLog(`🇺🇸 [미국 지휘관] 반경 2칸 이내 아군 전차 1대를 선택해 D3 내구도 수리를 진행하세요.`);
       }
-    } else if (cmd.nation === '소련') {
-      const sp = battle.sovietSpawnState[player];
-      const backRow = player === 1 ? 9 : 0;
-      const aliveSpawn = sp.activeUnitId ? battle.units.find(u => u.id === sp.activeUnitId) : null;
-
-      if (!aliveSpawn && sp.respawnAtTurn !== null && myTurnNo >= sp.respawnAtTurn) {
-        const emptyBack = getSovietBackRowEmptyCells(player);
-        if (emptyBack.length > 0) {
-          battle.abilityPhase = 'USSR_SUMMON';
-          addLog(`🇷🇺 [소련 지휘관] 맨 뒷줄(${backRow + 1}행) 원하는 빈 칸을 클릭해 T-34 중형전차를 소환하세요!`);
-        } else {
-          addLog(`🇷🇺 [소련 지휘관] 맨 뒷줄에 빈 칸이 없어 T-34 소환이 대기됩니다.`);
-        }
-      } else if (!aliveSpawn && sp.respawnAtTurn !== null) {
-        const left = sp.respawnAtTurn - myTurnNo;
-        addLog(`🇷🇺 [소련 지휘관] 예비대 T-34 재소환까지 내 턴 기준 ${left}턴 남음.`);
-      }
     }
+    // [v25] 소련 지휘전차는 특수능력 없음 (대신 최대 10대 편성)
   }
 
   updateActionAreaUI();
@@ -2954,15 +2983,6 @@ function getUsaRangeCells(cmd) {
       const dist = Math.max(Math.abs(r - cmd.r), Math.abs(c - cmd.c));
       if (dist <= 2) cells.push({ r, c });
     }
-  }
-  return cells;
-}
-
-function getSovietBackRowEmptyCells(player) {
-  const backRow = player === 1 ? 9 : 0;
-  const cells = [];
-  for (let c = 0; c < 10; c++) {
-    if (!getUnitAt(backRow, c)) cells.push({ r: backRow, c });
   }
   return cells;
 }
@@ -2997,9 +3017,6 @@ function updateActionAreaUI() {
       abilityText.textContent = '🇩🇪 [지휘관 발동] 초록색 범위(3칸) 내 아군 전차 1대를 클릭해 전격 지휘(+1) 버프를 부여하세요.';
     } else if (battle.abilityPhase === 'USA_HEAL') {
       abilityText.textContent = '🇺🇸 [지휘관 발동] 초록색 범위(2칸) 내 아군 전차 1대를 클릭해 D3 주사위로 내구도를 회복하세요.';
-    } else if (battle.abilityPhase === 'USSR_SUMMON') {
-      const rowNum = battle.currentPlayer === 1 ? 10 : 1;
-      abilityText.textContent = `🇷🇺 [지휘관 발동] 맨 뒷줄(${rowNum}행) 초록색 빈 칸을 클릭해 T-34 중형전차를 소환하세요.`;
     }
   } else if (battle.evasionUnitId) {
     abilityBox.style.display = 'flex';
@@ -3041,47 +3058,6 @@ function startEvasion(unit) {
   updateActionAreaUI();
 }
 
-function summonSovietT34(r, c) {
-  const player = battle.currentPlayer;
-  const st = CLASS_STATS['중형전차'];
-  const newId = `u${player}_soviet_${Date.now()}`;
-
-  battle.units.push({
-    id: newId,
-    owner: player,
-    isCommander: false,
-    name: 'T-34',
-    nation: '소련',
-    type: '중형전차',
-    illust: TANK_IMG_DIR + 'T-34.png',
-    hasTurret: st.hasTurret,
-    hp: st.hp,
-    maxHp: st.hp,
-    mov: st.mov,
-    rng: st.rng,
-    pen: st.pen,
-    armF: st.armF,
-    armS: st.armS,
-    armR: st.armR,
-    r,
-    c,
-    hullDir: player === 1 ? 'N' : 'S',
-    movesUsedThisTurn: 0,
-    attacksUsedThisTurn: 0
-  });
-
-  registerUnitStats(battle.units[battle.units.length - 1]);
-
-  battle.sovietSpawnState[player].activeUnitId = newId;
-  battle.sovietSpawnState[player].respawnAtTurn = null;
-  battle.sovietSpawnState[player].initialDone = true;
-  battle.abilityPhase = null;
-
-  addLog(`🇷🇺 [소련 지휘관] (${r+1}행, ${c+1}열)에 [T-34] 중형전차가 소환되었습니다!`);
-  updateActionAreaUI();
-  renderBoard();
-}
-
 /* ============================================================================
    [Section 7] 이동·선회·사격 판정 로직
    ============================================================================ */
@@ -3112,30 +3088,38 @@ function stepDir(a, b) {                          // 인접 두 칸의 진행 �
   return b.c > a.c ? 'E' : 'W';
 }
 
-/* [v22] 전차당 기본 사격 횟수: 경전차 2회, 그 외 1회 (독일 버프 시 +1) */
-function getBaseShots(unit) {
+/* [v26] 이동 코스트: 한 번 이동할 때 소모하는 기동 포인트 (차체 선회는 병과 무관하게 1) */
+const MOVE_COST = { '중전차': 6, '중형전차': 4, '구축전차': 3, '경전차': 3 };
+function getMoveCost(unit) { return MOVE_COST[unit.type] || 4; }
+
+/* [v26] 사격 묶음(연속 사격) 크기: 경전차는 2연속 사격이 1묶음, 그 외는 1발 */
+function getBurstSize(unit) {
   return unit.type === '경전차' ? 2 : 1;
 }
 
-function canUnitMoveOrRotateHull(unit) {
+/* [v26] 이동 가능 여부: 기동 포인트가 이동 코스트 이상 남아 있어야 한다(독일 버프 전차는 보너스로 이동 가능) */
+function canUnitMove(unit) {
   if (!unit || unit.owner !== battle.currentPlayer) return false;
-
-  if (isBonusUnit(unit)) {
-    return unit.movesUsedThisTurn <= 1;
-  }
-  return unit.movesUsedThisTurn < 1 && battle.remMove > 0;
+  return battle.remMove >= getMoveCost(unit) || isBonusUnit(unit);   // [v26] 이동 횟수 제한 없음: 포인트가 남아 있으면 계속 이동 가능
 }
 
+/* [v26] 선회 가능 여부: 기동 포인트 1 필요 (이동 전·후, 횟수 제한 없음) */
+function canUnitRotateBasic(unit) {
+  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  return battle.remMove >= 1 || isBonusUnit(unit);   // [v26] 선회도 포인트 1만 있으면 언제든 가능
+}
+
+/* [v26] 사격 가능 여부 (묶음 기준)
+   - 묶음 진행 중(경전차 1발 쏜 상태): 같은 대상이 사선·사거리 안에 있어야 함
+   - 0번째 묶음: 사격 포인트 1 소모(없으면 독일 보너스), 1번째 묶음: 독일 버프 보너스 전용 */
 function canUnitAttack(unit) {
   if (!unit || unit.owner !== battle.currentPlayer) return false;
-
   const k = unit.attacksUsedThisTurn;
-  const base = getBaseShots(unit);
-  // [v22] 경전차 연속 사격은 같은 전차만: 직전 대상이 사선·사거리 밖이거나 격파되었으면 추가 사격 불가
-  if (k >= 1 && unit.type === '경전차' && getRawAttackTargets(unit).length === 0) return false;
-  if (k === 0) return battle.remAttack > 0 || isBonusUnit(unit);  // 첫 사격: 사격 포인트 1 소모
-  if (k < base) return true;                                       // [v22] 고유 추가 사격(경전차 2번째): 포인트 소모 없음
-  if (k === base) return isBonusUnit(unit);                        // 독일 버프 보너스 사격
+  const B = getBurstSize(unit);
+  if (k % B !== 0) return getRawAttackTargets(unit).length > 0;
+  const burst = k / B;
+  if (burst === 0) return battle.remAttack > 0 || isBonusUnit(unit);
+  if (burst === 1) return isBonusUnit(unit);
   return false;
 }
 
@@ -3144,7 +3128,7 @@ function getUnitAt(r, c) {
 }
 
 function getValidMoveCells(unit) {
-  if (!canUnitMoveOrRotateHull(unit)) return [];
+  if (!canUnitMove(unit)) return [];
   const visited = new Map();
   const queue = [{ r: unit.r, c: unit.c, cost: 0 }];
   visited.set(`${unit.r},${unit.c}`, 0);
@@ -3208,7 +3192,7 @@ function getRawAttackTargets(unit) {
       }
     }
   }
-  if (unit.type === '경전차' && unit.attacksUsedThisTurn >= 1) {
+  if (unit.type === '경전차' && unit.attacksUsedThisTurn % 2 === 1) {   // [v26] 2연속 사격 중 2번째 발은 같은 대상만
     return targets.filter(t => t.id === unit.lastTargetId);
   }
   return targets;
@@ -3296,8 +3280,6 @@ function renderBoard() {
         abilityRangeCells = getGermanRangeCells(cmd);
       } else if (battle.abilityPhase === 'USA_HEAL') {
         abilityRangeCells = getUsaRangeCells(cmd);
-      } else if (battle.abilityPhase === 'USSR_SUMMON') {
-        abilityRangeCells = getSovietBackRowEmptyCells(battle.currentPlayer);
       }
     }
   }
@@ -3395,13 +3377,6 @@ function onCellClick(r, c) {
       return;
     }
 
-    if (battle.abilityPhase === 'USSR_SUMMON') {
-      const validCells = getSovietBackRowEmptyCells(battle.currentPlayer);
-      if (!clickedUnit && validCells.some(cell => cell.r === r && cell.c === c)) {
-        summonSovietT34(r, c);
-      }
-      return;
-    }
   }
 
   const selectedUnit = battle.units.find(u => u.id === battle.selectedUnitId);
@@ -3436,30 +3411,40 @@ function onCellClick(r, c) {
   renderBoard();
 }
 
-function consumeMovePointForUnit(unit) {
-  // 버프 전차의 2번째 행동(또는 기본 포인트가 없을 때)은 (+1) 보너스를 소모
-  if (isBonusUnit(unit) && (unit.movesUsedThisTurn >= 1 || battle.remMove <= 0)) {
+function consumeMovePointForUnit(unit, cost = 1) {
+  // 버프 전차의 2번째 행동(또는 기본 포인트가 코스트보다 적을 때)은 (+1) 보너스를 소모
+  if (isBonusUnit(unit) && battle.remMove < cost) {
     battle.germanBonusActive = false;
   } else {
-    battle.remMove = Math.max(0, battle.remMove - 1);
+    battle.remMove = Math.max(0, battle.remMove - cost);
   }
   unit.movesUsedThisTurn++;
 }
 
+/* [v26] 사격 포인트 소모: 묶음의 첫 발에서만 소모(0번째 묶음은 사격 포인트 1, 1번째 묶음은 독일 보너스), 묶음 안의 나머지 발은 무료 */
 function consumeAttackPointForUnit(unit) {
   const k = unit.attacksUsedThisTurn;
-  const base = getBaseShots(unit);
-  if (k === 0) {
-    if (isBonusUnit(unit) && battle.remAttack <= 0) {
-      battle.germanBonusActive = false;
-    } else {
-      battle.remAttack = Math.max(0, battle.remAttack - 1);
+  const B = getBurstSize(unit);
+  if (k % B === 0) {
+    const burst = k / B;
+    if (burst === 0) {
+      if (isBonusUnit(unit) && battle.remAttack <= 0) {
+        battle.germanBonusActive = false;
+      } else {
+        battle.remAttack = Math.max(0, battle.remAttack - 1);
+      }
+    } else if (isBonusUnit(unit)) {
+      battle.germanBonusActive = false;   // 독일 (+1) 보너스 묶음 소모
     }
-  } else if (k >= base) {
-    if (isBonusUnit(unit)) battle.germanBonusActive = false;   // 독일 (+1) 보너스 소모
   }
-  // 0 < k < base: 경전차 고유 추가 사격 → 포인트 소모 없음
   unit.attacksUsedThisTurn++;
+}
+
+/* [v26] 목표 격파 등으로 묶음이 중간에 끝나면 남은 발은 버린다 (다음 발은 새 묶음으로 계산) */
+function forfeitBurstRemainder(unit) {
+  const B = getBurstSize(unit);
+  const k = unit.attacksUsedThisTurn;
+  if (k % B !== 0) unit.attacksUsedThisTurn = Math.ceil(k / B) * B;
 }
 
 function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
@@ -3474,8 +3459,10 @@ function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
     addLog(`🚀 ${battle.currentPlayer}P [${unit.name}] 비상 회피 → (${r+1}행, ${c+1}열) (차체:${DIR_LABEL[finalDir]})`);
     updateActionAreaUI();
   } else {
-    consumeMovePointForUnit(unit);
-    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[finalDir]} 자동 선회)`);
+    const moveCost = getMoveCost(unit);
+    const usedBonus = isBonusUnit(unit) && battle.remMove < moveCost;
+    consumeMovePointForUnit(unit, moveCost);
+    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[finalDir]} 자동 선회, ${usedBonus ? '보너스 이동' : '기동 -' + moveCost})`);
   }
 
   // 이동 애니메이션 동안 모든 조작 잠금
@@ -3488,7 +3475,6 @@ function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
     unit.r = r;
     unit.c = c;
     unit.hullDir = finalDir;
-    unit.postMoveRotateAvailable = true;   // [v22] 이동 후에도 기동 포인트 1을 소모해 수동 선회 가능
     battle.animating = false;
     setActionLock(false);
     updateHud();
@@ -3501,8 +3487,7 @@ function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
    ============================================================================ */
 function canRotateHullNow(unit) {
   if (!unit || unit.owner !== battle.currentPlayer) return false;
-  if (canUnitMoveOrRotateHull(unit)) return true;
-  return !!unit.postMoveRotateAvailable && battle.remMove > 0;   // 이동 후 선회: 기동 포인트 1 소모
+  return canUnitRotateBasic(unit);
 }
 
 function openHullDirModal() {
@@ -3540,7 +3525,6 @@ function confirmHullRotate(newDir) {
   }
 
   const oldDir = unit.hullDir;
-  unit.postMoveRotateAvailable = false;   // 이동 후 선회 기회는 1회
   consumeMovePointForUnit(unit);
   battle.attackMode = false;
   closeHullDirModal();
@@ -3645,21 +3629,9 @@ function rollTdDodgeDice(pd) {
 
     btn.disabled = false;
     if (missed) {
-      if (canChainShot(pd.attacker, pd.target, 0)) {
-        btn.textContent = '🔫 연속 사격';
-        btn.onclick = () => {
-          battle.pendingDice = null;
-          finalizeMiss(pd.attacker, pd.target, dv, true);
-          continueChainShot(pd.attacker, pd.target);
-        };
-      } else {
-        btn.textContent = '결과 확인';
-        btn.onclick = () => {
-          document.getElementById('diceModal').style.display = 'none';
-          battle.pendingDice = null;
-          finalizeMiss(pd.attacker, pd.target, dv);
-        };
-      }
+      configureShotButtons(pd.attacker, pd.target, 0,
+        () => finalizeMiss(pd.attacker, pd.target, dv, true),
+        () => finalizeMiss(pd.attacker, pd.target, dv));
     } else {
       btn.textContent = '관통 판정으로';
       btn.onclick = () => startPenetrationRoll(pd.attacker, pd.target);
@@ -3670,6 +3642,7 @@ function rollTdDodgeDice(pd) {
 /* [v22] 회피로 사격이 빗나간 경우: 사격 1회 소모, 피해 없음, 자동 종료 후 안내 모달 */
 function finalizeMiss(attacker, target, dv, chain = false) {
   consumeAttackPointForUnit(attacker);
+  if (!chain) forfeitBurstRemainder(attacker);
   battle.attackMode = false;
   attacker.lastTargetId = target.id;
 
@@ -3688,15 +3661,55 @@ function finalizeMiss(attacker, target, dv, chain = false) {
   afterShot(attacker);
 }
 
-/* [v22] 경전차 연속 사격 가능 여부: 이번 사격 뒤에도 목표가 살아 있고(finalDmg 반영) 사격 기회가 남아 있을 때 */
+/* [v26] 경전차 2연속 사격: 묶음의 첫 발 뒤에 목표가 살아 있으면 같은 대상에게 이어서 쏜다 */
 function canChainShot(attacker, target, finalDmg) {
   if (attacker.type !== '경전차') return false;
   if (target.hp - finalDmg <= 0) return false;
-  const nextIdx = attacker.attacksUsedThisTurn + 1;   // 이번 사격을 소모한 뒤의 사용 횟수
-  const base = getBaseShots(attacker);
-  if (nextIdx < base) return true;                    // 고유 추가 사격 남음
-  if (nextIdx === base) return isBonusUnit(attacker); // 독일 버프 보너스 사격
-  return false;
+  const nextIdx = attacker.attacksUsedThisTurn + 1;   // 이번 사격을 소모한 뒤의 사격 수
+  return nextIdx % getBurstSize(attacker) !== 0;      // 같은 묶음에 아직 남은 발이 있음
+}
+
+/* [v26] 독일 버프 경전차: 첫 묶음(2발)을 끝낸 뒤 목표가 살아 있으면 같은 대상에게 한 묶음 더(4연속) 쏘거나, 여기서 끊고 다른 대상을 고를 수 있다 */
+function canExtendBurst(attacker, target, finalDmg) {
+  if (attacker.type !== '경전차') return false;
+  if (target.hp - finalDmg <= 0) return false;
+  const nextIdx = attacker.attacksUsedThisTurn + 1;
+  return nextIdx === getBurstSize(attacker) && isBonusUnit(attacker);
+}
+
+/* [v26] 사격 결과 후 버튼 구성: 연속 사격 / (독일 버프 경전차) 같은 대상 4연속 vs 결과 확인 / 결과 확인 */
+function configureShotButtons(attacker, target, finalDmg, doChain, doEnd) {
+  const btn = document.getElementById('btnDiceAction');
+  const sec = document.getElementById('btnDiceSecondary');
+  btn.disabled = false;
+  sec.style.display = 'none';
+
+  const endAction = () => {
+    sec.style.display = 'none';
+    document.getElementById('diceModal').style.display = 'none';
+    battle.pendingDice = null;
+    doEnd();
+  };
+  const chainAction = () => {
+    sec.style.display = 'none';
+    battle.pendingDice = null;
+    doChain();
+    continueChainShot(attacker, target);
+  };
+
+  if (canChainShot(attacker, target, finalDmg)) {
+    btn.textContent = '🔫 연속 사격';
+    btn.onclick = chainAction;
+  } else if (canExtendBurst(attacker, target, finalDmg)) {
+    btn.textContent = '🔫 같은 대상 연속 사격 (2발 더)';
+    btn.onclick = chainAction;
+    sec.textContent = '결과 확인 (다른 대상 선택 가능)';
+    sec.style.display = 'block';
+    sec.onclick = endAction;
+  } else {
+    btn.textContent = '결과 확인';
+    btn.onclick = endAction;
+  }
 }
 
 /* [v22] 같은 목표에게 바로 다음 사격 판정 시작(주사위를 즉시 굴림) */
@@ -3836,22 +3849,9 @@ function rollBattleDice() {
         `계산: 관통 <strong>${pd.effectivePen}</strong> + 주사위 <strong>${diceVal}</strong> + 1 - 장갑 <strong>${pd.effectiveArmor}</strong> = <strong>${rawDamage}</strong>${outcomeHtml}`;
 
       btn.disabled = false;
-      if (canChainShot(pd.attacker, pd.target, finalDmg)) {
-        // [v22] 경전차: 목표가 살아 있고 사격 기회가 남았으면 결과 확인 대신 연속 사격
-        btn.textContent = '🔫 연속 사격';
-        btn.onclick = () => {
-          battle.pendingDice = null;
-          finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog, true);
-          continueChainShot(pd.attacker, pd.target);
-        };
-      } else {
-        btn.textContent = '결과 확인';
-        btn.onclick = () => {
-          document.getElementById('diceModal').style.display = 'none';
-          battle.pendingDice = null;
-          finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog);
-        };
-      }
+      configureShotButtons(pd.attacker, pd.target, finalDmg,
+        () => finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog, true),
+        () => finalizeAttack(pd.attacker, pd.target, pd.aspect, finalDmg, detailLog));
     }
   }, 65);
 }
@@ -3861,6 +3861,7 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = f
   const appliedDmg = Math.min(finalDmg, hpBefore);
   target.hp -= finalDmg;
   consumeAttackPointForUnit(attacker);
+  if (!chain) forfeitBurstRemainder(attacker);   // [v26] 묶음 도중 격파 시 남은 발 소멸
   battle.attackMode = false;
   attacker.lastTargetId = target.id;   // [v22] 경전차 연속 사격 대상 기억
 
@@ -3895,13 +3896,6 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = f
     target.hp = 0;
     if (atkStat) atkStat.kills++;
     addLog(`🔥 ${target.isCommander ? '👑 지휘전차 ' : ''}[${target.name}] 격파됨!`);
-
-    const ownerSpawn = battle.sovietSpawnState[target.owner];
-    if (ownerSpawn && ownerSpawn.activeUnitId === target.id) {
-      ownerSpawn.activeUnitId = null;
-      ownerSpawn.respawnAtTurn = battle.playerTurnCount[target.owner] + 3;
-      addLog(`🇷🇺 [소련 예비대] 소환된 T-34가 격파되었습니다. ${target.owner}P의 3번째 돌아오는 턴에 재소환됩니다.`);
-    }
 
     battle.units = battle.units.filter(u => u.id !== target.id);
     if (battle.selectedUnitId === target.id) battle.selectedUnitId = null;
@@ -4068,7 +4062,7 @@ function updateDetailPanel() {
     return;
   }
 
-  const moveUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitMoveOrRotateHull(unit);
+  const moveUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitMove(unit);
   const rotUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canRotateHullNow(unit);
   const atkUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitAttack(unit);
   const ownerTag = unit.owner === 1 ? '1P 아군' : '2P 적군';
@@ -4104,7 +4098,7 @@ function updateDetailPanel() {
         </div>
         <div class="spec-box">
           <span>차체 방향</span>
-          <strong>${DIR_LABEL[unit.hullDir]}${dirExtra}</strong>
+          <strong>${DIR_LABEL[unit.hullDir]}${dirExtra} · 이동 코스트 ${getMoveCost(unit)}</strong>
         </div>
       </div>
     </div>
@@ -4495,30 +4489,40 @@ function loadSavedDecks() {
       const data = JSON.parse(raw);
       if (!data || !Array.isArray(data.units)) return;
 
+      // [v25] 국가 정보가 없는 구버전(v23~24) 저장은 첫 전차의 국가로 추정
+      const firstTpl = data.units[0] ? TANK_DB.find(t => t.id === data.units[0].tankId) : null;
+      const nation = NATION_ROSTER[data.nation] ? data.nation : (firstTpl ? firstTpl.nation : null);
+      if (!nation) return;
+      const roster = NATION_ROSTER[nation];
+      const typeCount = {};
       const rows = deployRowsFor(p);
       const used = new Set();
       const units = [];
       let commanderUid = null;
 
-      data.units.slice(0, 7).forEach((u, idx) => {
-        if (!u || !TANK_DB.some(t => t.id === u.tankId)) return;
+      data.units.slice(0, nationMaxUnits(nation)).forEach((u, idx) => {
+        const tpl = u ? TANK_DB.find(t => t.id === u.tankId) : null;
+        if (!tpl || tpl.nation !== nation) return;
+        if ((typeCount[tpl.type] || 0) >= roster[tpl.type]) return;
         if (!Number.isInteger(u.r) || !Number.isInteger(u.c)) return;
         if (u.r < rows[0] || u.r > rows[1] || u.c < 0 || u.c > 9) return;
         const key = u.r * 10 + u.c;
         if (used.has(key)) return;
         used.add(key);
+        typeCount[tpl.type] = (typeCount[tpl.type] || 0) + 1;
         const uid = 'dep_' + (deployUidCounter++);
         units.push({ uid, tankId: u.tankId, r: u.r, c: u.c });
         if (idx === data.commanderIndex) commanderUid = uid;
       });
 
-      playerState.decks[p] = { deployedUnits: units, commanderUid };
+      playerState.decks[p] = { nation, deployedUnits: units, commanderUid };
     } catch (e) {
       // 저장 데이터가 손상되었거나 저장소 사용 불가: 빈 편성으로 시작
     }
   });
   // 편성 중인 덱(기본 1P)에 반영
   const cur = playerState.decks[playerState.editingPlayer];
+  playerState.nation = cur.nation || '독일';
   playerState.deployedUnits = cur.deployedUnits;
   playerState.commanderUid = cur.commanderUid;
 }
