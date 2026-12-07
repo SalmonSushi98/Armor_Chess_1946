@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v23</title>
+<title>armor_chess_1946-v24</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -172,12 +172,12 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 26px;                      /* [v24] 두 버튼 사이 간격을 살짝 늘림 (연습 모드 위치는 그대로, 온라인 전투가 아래로) */
   }
   .intro-btn-group .intro-start-btn { margin: 0; }
-  #screen-intro.intro-ready .intro-btn-group .intro-start-btn:nth-child(2) {
-    animation-delay: 0.42s;
-  }
+  /* [v24] 버튼 등장 시점을 늦춤: 연습 모드 0.7초 → 온라인 전투 0.9초 (기존 0.25초 / 0.42초) */
+  #screen-intro.intro-ready .intro-btn-group .intro-start-btn:nth-child(1) { animation-delay: 0.7s; }
+  #screen-intro.intro-ready .intro-btn-group .intro-start-btn:nth-child(2) { animation-delay: 0.9s; }
 
   /* 타이틀 로고의 황동(브론즈) 금속 질감에 맞춘 버튼: 사선 광택 + 입체 테두리 + 양쪽 리벳 */
   .intro-start-btn {
@@ -1145,10 +1145,14 @@
   }
 
   @media (min-width: 680px) {
+    /* [v23] PC: 배치판 높이에 맞춰 버튼 높이를 키워 행 간격을 열 간격(6px)과 동일하게 */
     .deploy-side-controls {
       width: 240px;
-      align-content: space-between;
+      grid-template-rows: repeat(2, 1fr);
+      grid-auto-rows: auto;
+      align-content: stretch;
     }
+    .deploy-side-controls button { height: auto; }
   }
 
   /* [v23] 1P/2P 편성 탭 */
@@ -1234,6 +1238,8 @@
     align-items: center;
     justify-content: center;
   }
+  /* [v23] 활성화 상태에서만 테두리를 글자색 계열로 (비활성화는 기존 테두리 유지) */
+  .remove-unit-btn:not(:disabled) { border-color: #b4635c; }
   .remove-unit-btn:disabled {
     opacity: 0.35;
     cursor: not-allowed;
@@ -1253,6 +1259,7 @@
     align-items: center;
     justify-content: center;
   }
+  .clear-deploy-btn:not(:disabled) { border-color: #8d9887; }
   .clear-deploy-btn:disabled {
     opacity: 0.35;
     cursor: not-allowed;
@@ -1307,6 +1314,32 @@
   .deploy-unit.commander {
     box-shadow: 0 0 7px rgba(255, 213, 79, 0.9);
   }
+
+  /* [v24] 배치판 기물 드래그 이동: PC는 누른 채 드래그, 모바일은 꾹 눌러 작아진 뒤 드래그 */
+  .deploy-unit {
+    cursor: grab;
+    touch-action: none;                 /* 기물 위에서 시작한 터치는 스크롤 대신 드래그 처리 */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  .deploy-unit.drag-armed { transform: scale(0.78); }
+  .deploy-unit.drag-source { transform: scale(0.78); opacity: 0.35; }
+  .deploy-cell.drop-target {
+    outline: 2px solid #ffd54f;
+    outline-offset: -2px;
+    background-color: rgba(255, 213, 79, 0.3) !important;
+  }
+  .deploy-drag-ghost {
+    position: fixed;
+    z-index: 200;
+    pointer-events: none;
+    opacity: 0.93;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+    transform: translate(-50%, -50%);
+  }
+  .deploy-drag-ghost .deploy-unit { width: 100%; height: 100%; transform: scale(1.06); opacity: 1; cursor: grabbing; }
 
   .nation-filter-row {
     display: flex;
@@ -1666,7 +1699,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
     <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
   </div>
-  <div class="intro-version">v2.3</div>
+  <div class="intro-version">v2.4</div>
 </section>
 
 <main>
@@ -2595,11 +2628,11 @@ function renderDeployBoard() {
     if (playerState.selectedDeployUid) {
       const selObj = playerState.deployedUnits.find(u => u.uid === playerState.selectedDeployUid);
       const selTpl = selObj ? TANK_DB.find(t => t.id === selObj.tankId) : null;
-      hintEl.textContent = `[${selTpl ? selTpl.name : ''}] 선택됨 — 이동할 칸 클릭`;
+      hintEl.textContent = `[${selTpl ? selTpl.name : ''}] 선택됨`;
     } else if (playerState.deployedUnits.length === 0) {
       hintEl.textContent = '아래 전차 카드를 눌러 기물을 추가하세요';
     } else {
-      hintEl.textContent = '기물 클릭 후 빈 칸을 누르면 위치 이동';
+      hintEl.textContent = '기물을 누른 상태에서 드래그 하여 위치 이동';
     }
   }
 
@@ -2622,8 +2655,6 @@ function renderDeployBoard() {
         } else if (occupant.uid === playerState.selectedDeployUid) {
           cell.classList.add('selected-slot');
         }
-      } else if (playerState.selectedDeployUid && !playerState.commanderAssignMode) {
-        cell.classList.add('empty-target');
       }
 
       const coord = document.createElement('span');
@@ -2671,35 +2702,12 @@ function onDeployCellClick(r, c, occupant) {
     return;
   }
 
-  const selUnit = playerState.deployedUnits.find(u => u.uid === selUid);
-  if (!selUnit) {
-    playerState.selectedDeployUid = null;
-    renderDeployBoard();
-    return;
-  }
-
-  if (occupant && occupant.uid === selUid) {
-    playerState.selectedDeployUid = null;
-    renderDeployBoard();
-    return;
-  }
-
+  // [v24] 선택 후 빈 칸/다른 기물 클릭으로 위치가 바뀌는 동작은 폐지 (위치 이동은 드래그로만)
   if (occupant) {
-    const prevR = selUnit.r;
-    const prevC = selUnit.c;
-    selUnit.r = r;
-    selUnit.c = c;
-    occupant.r = prevR;
-    occupant.c = prevC;
-    playerState.selectedDeployUid = null;
+    // 같은 기물 재클릭: 선택 해제 / 다른 기물 클릭: 선택 대상만 변경
+    playerState.selectedDeployUid = (occupant.uid === selUid) ? null : occupant.uid;
     renderDeployBoard();
-    return;
   }
-
-  selUnit.r = r;
-  selUnit.c = c;
-  playerState.selectedDeployUid = null;
-  renderDeployBoard();
 }
 
 function setNationFilter(nation, btnEl) {
@@ -4290,6 +4298,178 @@ function onPathPointerCancel(e) {
       e.preventDefault();
     }
   }, true);
+})();
+
+/* ============================================================================
+   [v24] 편성 배치판 기물 드래그 이동
+   - PC(마우스): 기물을 누른 채 원하는 칸으로 드래그 후 놓으면 이동(다른 기물 칸에 놓으면 서로 위치 맞교환).
+   - 모바일(터치): 기물을 꾹 누르면 기물이 살짝 작아지고, 그 상태에서 당겨 원하는 칸에 놓는다.
+   - 지휘전차 지정 모드에서는 드래그하지 않는다. 판 밖에 놓으면 취소(원위치).
+   ============================================================================ */
+const deployDrag = {
+  pending: false, active: false, armed: false,
+  uid: null, pointerId: null, pointerType: '',
+  startX: 0, startY: 0, timer: null, unitEl: null, ghost: null, overCell: null,
+  suppressClick: false
+};
+const DEPLOY_LONG_PRESS_MS = 320;
+const DEPLOY_DRAG_THRESHOLD = 6;
+
+function deployCellFromPoint(x, y) {
+  const board = document.getElementById('deployBoard');
+  if (!board) return null;
+  const rect = board.getBoundingClientRect();
+  const x0 = rect.left + board.clientLeft;
+  const y0 = rect.top + board.clientTop;
+  const cw = board.clientWidth / 10;
+  const ch = board.clientHeight / 2;
+  const col = Math.floor((x - x0) / cw);
+  const row = Math.floor((y - y0) / ch);
+  if (col < 0 || col > 9 || row < 0 || row > 1) return null;
+  return { r: deployRowsFor(playerState.editingPlayer)[0] + row, c: col, row, col };
+}
+
+function clearDeployDropHighlight() {
+  if (deployDrag.overCell) {
+    deployDrag.overCell.classList.remove('drop-target');
+    deployDrag.overCell = null;
+  }
+}
+
+function resetDeployDrag() {
+  clearTimeout(deployDrag.timer);
+  clearDeployDropHighlight();
+  if (deployDrag.unitEl) deployDrag.unitEl.classList.remove('drag-armed', 'drag-source');
+  if (deployDrag.ghost) deployDrag.ghost.remove();
+  window.removeEventListener('pointermove', onDeployPointerMove);
+  window.removeEventListener('pointerup', onDeployPointerUp);
+  window.removeEventListener('pointercancel', onDeployPointerCancel);
+  deployDrag.pending = deployDrag.active = deployDrag.armed = false;
+  deployDrag.unitEl = deployDrag.ghost = null;
+  deployDrag.uid = null;
+}
+
+function blockDeployClickBriefly() {
+  deployDrag.suppressClick = true;
+  setTimeout(() => { deployDrag.suppressClick = false; }, 400);
+}
+
+function onDeployPointerMove(e) {
+  if (!deployDrag.pending || e.pointerId !== deployDrag.pointerId) return;
+  const dist = Math.hypot(e.clientX - deployDrag.startX, e.clientY - deployDrag.startY);
+
+  if (!deployDrag.active) {
+    if (!deployDrag.armed) {                         // 터치: 꾹 누르기 전에 움직이면 드래그 취소
+      if (dist > DEPLOY_DRAG_THRESHOLD) resetDeployDrag();
+      return;
+    }
+    if (dist <= DEPLOY_DRAG_THRESHOLD) return;       // 아직 드래그 시작 전(미세 흔들림)
+
+    // 드래그 시작: 원래 기물은 흐리게 두고 포인터를 따라다니는 복제본 표시
+    const unitEl = deployDrag.unitEl;
+    const ghost = document.createElement('div');
+    ghost.className = 'deploy-drag-ghost';
+    ghost.style.width = unitEl.offsetWidth + 'px';
+    ghost.style.height = unitEl.offsetHeight + 'px';
+    ghost.appendChild(unitEl.cloneNode(true));
+    ghost.firstChild.classList.remove('drag-armed', 'drag-source');
+    document.body.appendChild(ghost);
+    unitEl.classList.add('drag-source');
+    deployDrag.ghost = ghost;
+    deployDrag.active = true;
+  }
+
+  deployDrag.ghost.style.left = e.clientX + 'px';
+  deployDrag.ghost.style.top = e.clientY + 'px';
+
+  const pos = deployCellFromPoint(e.clientX, e.clientY);
+  const board = document.getElementById('deployBoard');
+  const cellEl = pos ? board.children[pos.row * 10 + pos.col] : null;
+  if (cellEl !== deployDrag.overCell) {
+    clearDeployDropHighlight();
+    if (cellEl) { cellEl.classList.add('drop-target'); deployDrag.overCell = cellEl; }
+  }
+}
+
+function onDeployPointerUp(e) {
+  if (!deployDrag.pending || e.pointerId !== deployDrag.pointerId) return;
+  const { active, armed, uid, pointerType } = deployDrag;
+  const pos = deployCellFromPoint(e.clientX, e.clientY);
+  resetDeployDrag();
+
+  if (active) {
+    blockDeployClickBriefly();
+    if (!pos) return;                                // 판 밖에 놓음: 취소
+    const unit = playerState.deployedUnits.find(u => u.uid === uid);
+    if (!unit) return;
+    const other = playerState.deployedUnits.find(u => u.r === pos.r && u.c === pos.c && u.uid !== uid);
+    if (other) {                                     // 다른 기물 칸: 위치 맞교환
+      other.r = unit.r; other.c = unit.c;
+    } else if (unit.r === pos.r && unit.c === pos.c) {
+      return;                                        // 제자리
+    }
+    unit.r = pos.r; unit.c = pos.c;
+    playerState.selectedDeployUid = null;
+    renderDeployBoard();
+    return;
+  }
+  if (armed && pointerType !== 'mouse') blockDeployClickBriefly();   // 꾹 눌렀다 그냥 뗀 경우: 선택 토글 방지
+}
+
+function onDeployPointerCancel(e) {
+  if (!deployDrag.pending || e.pointerId !== deployDrag.pointerId) return;
+  resetDeployDrag();
+}
+
+(function setupDeployDrag() {
+  const board = document.getElementById('deployBoard');
+  if (!board) return;
+
+  board.addEventListener('pointerdown', e => {
+    if (deployDrag.pending) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (playerState.commanderAssignMode) return;
+    const pos = deployCellFromPoint(e.clientX, e.clientY);
+    if (!pos) return;
+    const occ = playerState.deployedUnits.find(u => u.r === pos.r && u.c === pos.c);
+    if (!occ) return;
+    const unitEl = board.children[pos.row * 10 + pos.col].querySelector('.deploy-unit');
+    if (!unitEl) return;
+
+    deployDrag.pending = true;
+    deployDrag.active = false;
+    deployDrag.uid = occ.uid;
+    deployDrag.pointerId = e.pointerId;
+    deployDrag.pointerType = e.pointerType;
+    deployDrag.startX = e.clientX;
+    deployDrag.startY = e.clientY;
+    deployDrag.unitEl = unitEl;
+
+    if (e.pointerType === 'mouse') {
+      deployDrag.armed = true;                       // 마우스: 누른 채 움직이면 바로 드래그
+    } else {
+      deployDrag.armed = false;                      // 터치: 꾹 누르면 기물이 작아지며 드래그 준비
+      deployDrag.timer = setTimeout(() => {
+        if (!deployDrag.pending) return;
+        deployDrag.armed = true;
+        unitEl.classList.add('drag-armed');
+        if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) {} }
+      }, DEPLOY_LONG_PRESS_MS);
+    }
+    window.addEventListener('pointermove', onDeployPointerMove);
+    window.addEventListener('pointerup', onDeployPointerUp);
+    window.addEventListener('pointercancel', onDeployPointerCancel);
+  });
+
+  // 드래그/롱프레스 직후 발생하는 click 이 선택 토글로 처리되지 않게 캡처 단계에서 차단
+  board.addEventListener('click', e => {
+    if (deployDrag.suppressClick) {
+      deployDrag.suppressClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+  board.addEventListener('contextmenu', e => e.preventDefault());   // 모바일 길게 누르기 메뉴 방지
 })();
 
 /* [v23] 저장해 둔 진형 배치(1P/2P)를 실행할 때 자동으로 불러와 편성 상태에 채움 */
