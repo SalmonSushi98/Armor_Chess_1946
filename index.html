@@ -442,6 +442,20 @@
     gap: 8px;
   }
 
+  /* [v24] 편성 안내 문구: 글자 구성(한글만 / 영문·숫자 포함)에 따라 폰트 대체로 줄 높이가 달라져
+     문구가 바뀔 때 패널이 들썩이던 문제를 막기 위해 줄 높이와 높이를 고정 */
+  .deploy-hint {
+    display: block;
+    width: 100%;
+    height: 18px;
+    line-height: 18px;
+    font-size: 0.72rem;
+    color: var(--accent-gold);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .panel-header.stack-mobile {
     flex-direction: column;
     align-items: flex-start;
@@ -1734,7 +1748,7 @@
     <div class="panel">
       <div class="panel-header stack-mobile">
         <span class="panel-title">초기 진형 배치 미리보기 (<span id="deployRowsTitle">전장 최하단 2줄: 9~10행</span>)</span>
-        <span id="deployHint" style="font-size:0.72rem; color:var(--accent-gold);">카드를 눌러 기물을 추가하세요</span>
+        <span id="deployHint" class="deploy-hint">카드를 눌러 기물을 추가하세요</span>
       </div>
       <div class="deploy-preview-layout">
         <div id="deployBoard" class="deploy-board"></div>
