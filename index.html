@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v27</title>
+<title>armor_chess_1946-v28</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1455,17 +1455,7 @@
     color: var(--accent-gold);
   }
 
-  .synergy-box {
-    background: #1a1d19;
-    border: 1px dashed var(--accent-gold);
-    border-radius: 5px;
-    padding: 8px 10px;
-    font-size: 0.77rem;
-    color: #e3cfa0;
-    line-height: 1.45;
-  }
-
-  /* [v21 추가] 지휘전차 능력 / 시너지 목록 드롭다운 */
+  /* [v21 추가] 지휘전차 능력 / 국가룰 드롭다운 */
   .acc-box {
     background: #1a1d19;
     border: 1px dashed var(--accent-gold);
@@ -1717,7 +1707,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
     <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
   </div>
-  <div class="intro-version">v2.7</div>
+  <div class="intro-version">v2.8</div>
 </section>
 
 <main>
@@ -1745,10 +1735,6 @@
       <div id="accCmd" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accCmd')"><span>지휘전차 능력</span><span class="acc-arrow"></span></button>
         <div id="cmdAbilityList" class="acc-body"></div>
-      </div>
-      <div id="accSyn" class="acc-box">
-        <button class="acc-head" onclick="toggleAcc('accSyn')"><span>시너지 목록</span><span class="acc-arrow"></span></button>
-        <div id="synergyList" class="acc-body"></div>
       </div>
     </div>
 
@@ -2447,56 +2433,10 @@ function confirmAbortBattle() {
   renderDeployBoard();
 }
 
-const SYNERGY_LIST = [
-  { key: 'heavy',  text: '[중전차 편대] 중전차 3대 이상: 중전차 내구도 +1' },
-  { key: 'med',    text: '[기동 주력] 중형전차 3대 이상: 중형전차 기동력 +1' },
-  { key: 'td',     text: '[대전차 방어선] 구축전차 2대 이상: 구축전차 관통력 +1' },
-  { key: 'nation', text: '[단일 국가 편제] 동일 국가 전차 5대 이상: 지휘전차 내구도 +2' }
-];
-
 /* [v21] 드롭다운 열기/닫기 */
 function toggleAcc(id) {
   const el = document.getElementById(id);
   if (el) el.classList.toggle('open');
-}
-
-function calculateSynergies(deckTemplates) {
-  const bonuses = { hpHeavy: 0, movMed: 0, penTd: 0, cmdHpBonus: 0, labels: [], active: { heavy: false, med: false, td: false, nation: false } };
-  if (!deckTemplates.length) return bonuses;
-
-  const heavyCount = deckTemplates.filter(t => t.type === '중전차').length;
-  const medCount = deckTemplates.filter(t => t.type === '중형전차').length;
-  const tdCount = deckTemplates.filter(t => t.type === '구축전차').length;
-
-  const nationCounts = {};
-  deckTemplates.forEach(t => {
-    nationCounts[t.nation] = (nationCounts[t.nation] || 0) + 1;
-  });
-
-  if (heavyCount >= 3) {
-    bonuses.hpHeavy += 1;
-    bonuses.active.heavy = true;
-    bonuses.labels.push(`[중전차 편대] 중전차 3대 이상: 중전차 내구도 +1`);
-  }
-  if (medCount >= 3) {
-    bonuses.movMed += 1;
-    bonuses.active.med = true;
-    bonuses.labels.push(`[기동 주력] 중형전차 3대 이상: 중형전차 기동력 +1`);
-  }
-  if (tdCount >= 2) {
-    bonuses.penTd += 1;
-    bonuses.active.td = true;
-    bonuses.labels.push(`[대전차 방어선] 구축전차 2대 이상: 구축전차 관통력 +1`);
-  }
-  Object.entries(nationCounts).forEach(([nat, cnt]) => {
-    if (cnt >= 5) {
-      bonuses.cmdHpBonus += 2;
-      bonuses.active.nation = true;
-      bonuses.labels.push(`[${nat} 단일 편제] 동일 국가 5대 이상: 지휘전차 HP +2`);
-    }
-  });
-
-  return bonuses;
 }
 
 /* ============================================================================
@@ -2686,12 +2626,6 @@ function clearAllDeployments() {
 function updateDeploySummary() {
   document.getElementById('deckCount').textContent = playerState.deployedUnits.length;
   document.getElementById('deckMax').textContent = nationMaxUnits(playerState.nation);
-  const deckTemplates = playerState.deployedUnits
-    .map(u => TANK_DB.find(t => t.id === u.tankId))
-    .filter(Boolean);
-
-  const syn = calculateSynergies(deckTemplates);
-
   const cmdDep = playerState.deployedUnits.find(u => u.uid === playerState.commanderUid);
   const cmdTpl = cmdDep ? TANK_DB.find(t => t.id === cmdDep.tankId) : null;
   const activeNation = cmdTpl ? cmdTpl.nation : null;   // [v25] 한 덱은 한 국가라 지휘전차 국가 = 선택 국가
@@ -2708,13 +2642,6 @@ function updateDeploySummary() {
   cmdListEl.innerHTML = Object.keys(COMMANDER_ABILITY_INFO).map(nat => {
     const on = (nat === activeNation);
     return `<div class="acc-item${on ? ' active' : ''}">${COMMANDER_ABILITY_INFO[nat]}${on ? ' <span class="acc-tag">(적용됨)</span>' : ''}</div>`;
-  }).join('');
-
-  // 시너지 목록 (충족한 시너지만 '(적용됨)' + 굵은 글씨)
-  const synListEl = document.getElementById('synergyList');
-  synListEl.innerHTML = SYNERGY_LIST.map(item => {
-    const on = !!syn.active[item.key];
-    return `<div class="acc-item${on ? ' active' : ''}">${item.text}${on ? ' <span class="acc-tag">(적용됨)</span>' : ''}</div>`;
   }).join('');
 }
 
@@ -2938,21 +2865,16 @@ function initBattle() {
 
   battle.units = [];
 
-  // [v23] 1P·2P 모두 각자 편성한 덱으로 생성 (시너지·지휘전차 보너스도 각자 계산)
+  // [v23] 1P·2P 모두 각자 편성한 덱으로 생성 
   commitCurrentDeck();
   [1, 2].forEach(owner => {
     const deck = playerState.decks[owner];
-    const templates = deck.deployedUnits
-      .map(u => TANK_DB.find(t => t.id === u.tankId))
-      .filter(Boolean);
-    const syn = calculateSynergies(templates);
-
     deck.deployedUnits.slice(0, 10).forEach((dep, idx) => {
       const tpl = TANK_DB.find(t => t.id === dep.tankId);
       const st = CLASS_STATS[tpl.type];
       const isCmd = (dep.uid === deck.commanderUid);
 
-      const hpVal = st.hp + (isCmd ? syn.cmdHpBonus : 0) + (tpl.type === '중전차' ? syn.hpHeavy : 0);
+      const hpVal = st.hp;
 
       battle.units.push({
         id: `u${owner}_${idx}`,
@@ -2965,9 +2887,9 @@ function initBattle() {
         hasTurret: st.hasTurret,
         hp: hpVal,
         maxHp: hpVal,
-        mov: st.mov + (tpl.type === '중형전차' ? syn.movMed : 0),
+        mov: st.mov,
         rng: st.rng,
-        pen: st.pen + (tpl.type === '구축전차' ? syn.penTd : 0),
+        pen: st.pen,
         armF: st.armF,
         armS: st.armS,
         armR: st.armR,
