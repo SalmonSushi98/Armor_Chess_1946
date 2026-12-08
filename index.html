@@ -1576,9 +1576,9 @@
   .stat-card.p1 { border-left: 3px solid #6ab0e6; }
   .stat-card.p2 { border-left: 3px solid #e66a6a; }
   .stat-card.dead { opacity: 0.62; }
-  .stat-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .stat-head { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 6px; }   /* [v26] 일러스트 위, 이름·상태 아래 */
   .stat-illust {
-    width: 64px; height: 48px; min-width: 64px;
+    width: 128px; height: 48px; min-width: 128px;   /* [v26] 가로만 2배(64→128), 세로 48 고정 */
     background: #141613;
     border: 1px dashed var(--border-color);
     border-radius: 4px;
@@ -1594,10 +1594,10 @@
     overflow: hidden;
   }
   .illust-slot.has-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .stat-name-box { min-width: 0; }
+  .stat-name-box { min-width: 0; width: 100%; text-align: center; }
   .stat-name {
     font-weight: 800; font-size: 0.78rem;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: normal; word-break: keep-all; overflow-wrap: anywhere;   /* [v26] 긴 이름은 줄바꿈해서 전부 표시 */
   }
   .stat-state { font-size: 0.64rem; color: var(--text-muted); }
   .stat-rows { display: grid; grid-template-columns: 1fr; gap: 2px; }
@@ -1613,7 +1613,7 @@
   .stats-confirm-row { display: flex; justify-content: center; margin-top: 12px; }
   .stats-confirm-row button.ctrl-btn { width: 200px; height: 44px; font-size: 0.92rem; }
   @media (min-width: 680px) {
-    .stat-illust { width: 92px; height: 69px; min-width: 92px; }
+    .stat-illust { width: 184px; height: 69px; min-width: 184px; }
     .stat-name { font-size: 0.88rem; }
     .stat-rows div { font-size: 0.78rem; }
     .stats-list { gap: 8px; }
@@ -1654,7 +1654,7 @@
       <button id="dirBtnS" class="dir-choice-btn" onclick="confirmHullRotate('S')">▼<span>하</span></button>
       <div></div>
     </div>
-    <button class="ctrl-btn" style="width:100%; height:40px; font-size:0.84rem;" onclick="closeHullDirModal()">취소 (이전으로 돌아가기)</button>
+    <button id="hullDirCancelBtn" class="ctrl-btn" style="width:100%; height:40px; font-size:0.84rem;" onclick="closeHullDirModal()">취소 (이전으로 돌아가기)</button>
   </div>
 </div>
 
@@ -1822,7 +1822,6 @@
               <div class="ap-status">
                 <span>기동 포인트: <strong id="remMove" class="ap-pill">12</strong></span>
                 <span>사격 포인트: <strong id="remAttack" class="ap-pill">2</strong></span>
-                <span style="font-size:0.72rem; color:var(--text-muted);">(전차당 각 1회 · 경전차 사격 2회)</span>
               </div>
 
               <div class="btn-group">
@@ -1987,6 +1986,7 @@ let playerState = {
 let deployUidCounter = 1;
 
 let battle = {
+  evasionRotateUnitId: null,   // [v26] 비상 회피 직후 비상 선회(기동 소모 없음) 선택 대기 중인 전차 ID
   evasionUnitId: null,   // [v21] 경전차 비상 회피 기동 대기 중인 전차 ID
   turn: 1,
   playerTurnCount: { 1: 0, 2: 0 },
@@ -2146,7 +2146,6 @@ function renderStats() {
             <div class="stat-illust${s.illust ? ' has-img' : ''}">${illust}</div>
             <div class="stat-name-box">
               <div class="stat-name">${s.isCommander ? '👑 ' : ''}${s.name}</div>
-              <div class="stat-state">${s.type}</div>
               <div class="stat-state">${stateText}</div>
             </div>
           </div>
@@ -2854,6 +2853,7 @@ function initBattle() {
   battle.pendingDice = null;
   battle.animating = false;
   battle.evasionUnitId = null;
+  battle.evasionRotateUnitId = null;
   battle.result = null;
   battle.stats = {};
   resetModalQueue();
@@ -2931,6 +2931,7 @@ function startPlayerTurn(player) {
   battle.germanBonusActive = false;
   battle.abilityPhase = null;
   battle.evasionUnitId = null;
+  battle.evasionRotateUnitId = null;
 
   battle.units.forEach(u => {
     u.movesUsedThisTurn = 0;
@@ -3479,6 +3480,10 @@ function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
     setActionLock(false);
     updateHud();
     renderBoard();
+    if (isEvasion) {   // [v26] 비상 회피 직후 비상 선회창 자동 표시 (선회 여부는 선택)
+      battle.evasionRotateUnitId = unit.id;
+      openHullDirModal(true);
+    }
   }, startDir);
 }
 
@@ -3490,14 +3495,18 @@ function canRotateHullNow(unit) {
   return canUnitRotateBasic(unit);
 }
 
-function openHullDirModal() {
+function openHullDirModal(evasionMode = false) {
   if (battle.animating) return;
-  const unit = battle.units.find(u => u.id === battle.selectedUnitId);
-  if (!canRotateHullNow(unit)) return;
+  const unit = evasionMode
+    ? battle.units.find(u => u.id === battle.evasionRotateUnitId)
+    : battle.units.find(u => u.id === battle.selectedUnitId);
+  if (!unit) return;
+  if (!evasionMode && !canRotateHullNow(unit)) return;
 
-  const costText = '기동 포인트 1 소모';
+  const costText = evasionMode ? '비상 선회: 기동 포인트 소모 없음 · 선회하지 않아도 됨' : '기동 포인트 1 소모';
   document.getElementById('hullDirSubText').textContent =
     `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]} — 변경할 방향을 선택하세요. (${costText})`;
+  document.getElementById('hullDirCancelBtn').textContent = evasionMode ? '선회하지 않음' : '취소 (이전으로 돌아가기)';
 
   DIR_ORDER.forEach(d => {
     const btn = document.getElementById('dirBtn' + d);
@@ -3515,21 +3524,38 @@ function openHullDirModal() {
 
 function closeHullDirModal() {
   document.getElementById('hullDirModal').style.display = 'none';
+  if (battle.evasionRotateUnitId) {   // [v26] 비상 선회를 하지 않고 닫음
+    const u = battle.units.find(x => x.id === battle.evasionRotateUnitId);
+    battle.evasionRotateUnitId = null;
+    if (u) addLog(`⏭️ [${u.name}] 비상 선회를 하지 않았습니다.`);
+    updateHud();
+    updateDetailPanel();
+    renderBoard();
+  }
 }
 
 function confirmHullRotate(newDir) {
-  const unit = battle.units.find(u => u.id === battle.selectedUnitId);
-  if (!canRotateHullNow(unit) || unit.hullDir === newDir) {
+  const freeRotate = !!battle.evasionRotateUnitId;   // [v26] 비상 회피 직후 비상 선회: 기동 포인트 소모 없음
+  const unit = freeRotate
+    ? battle.units.find(u => u.id === battle.evasionRotateUnitId)
+    : battle.units.find(u => u.id === battle.selectedUnitId);
+  if (!unit || (!freeRotate && !canRotateHullNow(unit)) || unit.hullDir === newDir) {
     closeHullDirModal();
     return;
   }
 
   const oldDir = unit.hullDir;
-  consumeMovePointForUnit(unit);
+  if (freeRotate) {
+    battle.evasionRotateUnitId = null;   // 먼저 해제해야 close가 '선회 안 함'으로 처리하지 않음
+  } else {
+    consumeMovePointForUnit(unit);
+  }
   battle.attackMode = false;
   closeHullDirModal();
 
-  addLog(`🔄 ${battle.currentPlayer}P [${unit.name}] 차체 선회 → ${DIR_LABEL[newDir]} (기동 -1)`);
+  addLog(freeRotate
+    ? `🔄 ${battle.currentPlayer}P [${unit.name}] 비상 선회 → ${DIR_LABEL[newDir]} (기동 소모 없음)`
+    : `🔄 ${battle.currentPlayer}P [${unit.name}] 차체 선회 → ${DIR_LABEL[newDir]} (기동 -1)`);
 
   // [v22] 제자리 선회 모션
   battle.animating = true;
