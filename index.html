@@ -1129,13 +1129,6 @@
     margin-top: 4px;
   }
 
-  @media (min-width: 680px) {
-    .deploy-preview-layout {
-      flex-direction: row;
-      justify-content: center;
-      align-items: stretch;
-    }
-  }
 
   .deploy-board {
     display: grid;
@@ -1155,24 +1148,16 @@
     grid-template-columns: 1fr 1fr;
     grid-auto-rows: 32px;
     gap: 6px;
-    width: min(92vw, 480px);
+    width: 100%;
+    max-width: 480px;   /* [v27] 배치판과 같은 너비(패널 안쪽에 맞춤) */
   }
 
-  @media (min-width: 680px) {
-    /* [v23] PC: 배치판 높이에 맞춰 버튼 높이를 키워 행 간격을 열 간격(6px)과 동일하게 */
-    .deploy-side-controls {
-      width: 240px;
-      grid-template-rows: repeat(2, 1fr);
-      grid-auto-rows: auto;
-      align-content: stretch;
-    }
-    .deploy-side-controls button { height: auto; }
-  }
 
   /* [v23] 1P/2P 편성 탭 */
   /* [v27] 편대 1~3 탭 */
   /* 편대 탭 + 배치판을 한 열로 묶어 탭 양 끝이 배치판 양 끝과 정확히 맞게 함 */
-  .deploy-board-col { display: flex; flex-direction: column; gap: 6px; width: min(92vw, 480px); flex-shrink: 0; }
+  /* [v27] 패널 안쪽 너비에 맞춰(국가룰 박스·전차 카드와 좌우 정렬), 큰 화면에서는 최대 480px */
+  .deploy-board-col { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 480px; flex-shrink: 0; }
   .deploy-board-col .deploy-board { width: 100%; }
   .formation-tab-row { display: flex; gap: 6px; }
   .formation-tab {
