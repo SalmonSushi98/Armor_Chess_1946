@@ -1171,7 +1171,10 @@
 
   /* [v23] 1P/2P 편성 탭 */
   /* [v27] 편대 1~3 탭 */
-  .formation-tab-row { display: flex; gap: 6px; margin: 2px 0 6px; }
+  /* 편대 탭 + 배치판을 한 열로 묶어 탭 양 끝이 배치판 양 끝과 정확히 맞게 함 */
+  .deploy-board-col { display: flex; flex-direction: column; gap: 6px; width: min(92vw, 480px); flex-shrink: 0; }
+  .deploy-board-col .deploy-board { width: 100%; }
+  .formation-tab-row { display: flex; gap: 6px; }
   .formation-tab {
     flex: 1; height: 30px; border-radius: 5px;
     display: flex; align-items: center; justify-content: center;   /* 글자 세로 가운데 정렬 */
@@ -1764,17 +1767,19 @@
 
     <!-- 하단 2줄(9~10행) 초기 배치 미리보기 + 지휘전차 지정/선택 기물 제외/진형 배치 초기화 버튼 -->
     <div class="panel">
-      <div class="panel-header">
+      <div class="panel-header" style="border-bottom:none; margin-bottom:0; padding-bottom:0;">
         <span class="panel-title">초기 진형 배치 미리보기 (<span id="deployRowsTitle">전장 최하단 2줄: 9~10행</span>)</span>
       </div>
-      <span id="deployHint" class="deploy-hint" style="margin-bottom:6px;">카드를 눌러 기물을 추가하세요</span>
-      <div class="formation-tab-row">
-        <button class="formation-tab active" data-f="0" onclick="switchFormation(0)">편대1</button>
-        <button class="formation-tab" data-f="1" onclick="switchFormation(1)">편대2</button>
-        <button class="formation-tab" data-f="2" onclick="switchFormation(2)">편대3</button>
-      </div>
+      <span id="deployHint" class="deploy-hint" style="margin:2px 0 8px;">카드를 눌러 기물을 추가하세요</span>
       <div class="deploy-preview-layout">
-        <div id="deployBoard" class="deploy-board"></div>
+        <div class="deploy-board-col">
+          <div class="formation-tab-row">
+            <button class="formation-tab active" data-f="0" onclick="switchFormation(0)">편대1</button>
+            <button class="formation-tab" data-f="1" onclick="switchFormation(1)">편대2</button>
+            <button class="formation-tab" data-f="2" onclick="switchFormation(2)">편대3</button>
+          </div>
+          <div id="deployBoard" class="deploy-board"></div>
+        </div>
         <div class="deploy-side-controls">
           <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">👑 지휘전차 지정</button>
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
