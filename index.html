@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v26</title>
+<title>armor_chess_1946-v27</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1170,6 +1170,18 @@
   }
 
   /* [v23] 1P/2P 편성 탭 */
+  /* [v27] 편대 1~3 탭 */
+  .formation-tab-row { display: flex; gap: 6px; margin: 2px 0 6px; }
+  .formation-tab {
+    flex: 1; height: 30px; border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;   /* 글자 세로 가운데 정렬 */
+    padding: 0; line-height: 1;
+    border: 1.5px solid var(--border-color);
+    background: #1a1d19; color: var(--text-muted);
+    font-family: inherit; font-size: 0.8rem; font-weight: 800;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .formation-tab.active { background: #3a3320; border-color: var(--accent-gold); color: #f1dfa8; }
   .player-tab-row {
     display: flex;
     gap: 6px;
@@ -1642,7 +1654,8 @@
 <div id="hullDirModal" class="modal-overlay" style="display:none;">
   <div class="modal-box">
     <h2>🔄 차체 선회 방향 선택</h2>
-    <p id="hullDirSubText">차체 정면이 향할 방향을 선택하세요. (기동 포인트 1 소모)</p>
+    <p id="hullDirSubText" style="white-space:pre-line;">차체 정면이 향할 방향을 선택하세요.
+(기동 포인트 1 소모)</p>
     <div class="dir-pad">
       <div></div>
       <button id="dirBtnN" class="dir-choice-btn" onclick="confirmHullRotate('N')">▲<span>상</span></button>
@@ -1714,7 +1727,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
     <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
   </div>
-  <div class="intro-version">v2.6</div>
+  <div class="intro-version">v2.7</div>
 </section>
 
 <main>
@@ -1735,6 +1748,10 @@
       <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
         전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
       </p>
+      <div id="accRule" class="acc-box">
+        <button class="acc-head" onclick="toggleAcc('accRule')"><span>국가룰</span><span class="acc-arrow"></span></button>
+        <div id="nationRuleList" class="acc-body"></div>
+      </div>
       <div id="accCmd" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accCmd')"><span>지휘전차 능력</span><span class="acc-arrow"></span></button>
         <div id="cmdAbilityList" class="acc-body"></div>
@@ -1747,9 +1764,14 @@
 
     <!-- 하단 2줄(9~10행) 초기 배치 미리보기 + 지휘전차 지정/선택 기물 제외/진형 배치 초기화 버튼 -->
     <div class="panel">
-      <div class="panel-header stack-mobile">
+      <div class="panel-header">
         <span class="panel-title">초기 진형 배치 미리보기 (<span id="deployRowsTitle">전장 최하단 2줄: 9~10행</span>)</span>
-        <span id="deployHint" class="deploy-hint">카드를 눌러 기물을 추가하세요</span>
+      </div>
+      <span id="deployHint" class="deploy-hint" style="margin-bottom:6px;">카드를 눌러 기물을 추가하세요</span>
+      <div class="formation-tab-row">
+        <button class="formation-tab active" data-f="0" onclick="switchFormation(0)">편대1</button>
+        <button class="formation-tab" data-f="1" onclick="switchFormation(1)">편대2</button>
+        <button class="formation-tab" data-f="2" onclick="switchFormation(2)">편대3</button>
       </div>
       <div class="deploy-preview-layout">
         <div id="deployBoard" class="deploy-board"></div>
@@ -1933,9 +1955,13 @@ const TANK_DB = [
   { id: 'ussr_su100',   name: 'SU-100',      nation: '소련', type: '구축전차', illust: TANK_IMG_DIR + 'SU-100.png' }
 ];
 
+/* [v27] 국가룰: 지휘전차 능력과 별개로 국가 자체에 붙는 규칙 (현재는 소련만) */
+const NATION_RULE_INFO = {
+  '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음'
+};
+
 const COMMANDER_ABILITY_INFO = {
   '독일': '🇩🇪 [독일 지휘관 - 전격 지휘] 턴 시작 시 주변 3칸 이내 아군 전차 1대에 버프 부여 → 전체 기동·사격 포인트 (+1) 증가 및 해당 전차 연속 2회 이동 또는 사격 가능 (경전차는 2연속 사격을 2번: 같은 대상 4연속 또는 서로 다른 대상 2+2)',
-  '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음',
   '미국': '🇺🇸 [미국 지휘관 - 야전 정비] 턴 시작 시 반경 2칸(대각선 포함) 이내 아군 전차 1대를 지정해 D3 주사위(1~3) 결과만큼 내구도 회복'
 };
 
@@ -1977,6 +2003,11 @@ let playerState = {
     1: { nation: '독일', deployedUnits: [], commanderUid: null },
     2: { nation: '독일', deployedUnits: [], commanderUid: null }
   },
+  formations: {                            // [v27] 플레이어별 편대 3개 (decks[p]는 그중 현재 선택된 편대)
+    1: [null, null, null],
+    2: [null, null, null]
+  },
+  formationIdx: { 1: 0, 2: 0 },            // [v27] 플레이어별 현재 선택된 편대 (0~2)
   deployedUnits: [],                       // 현재 편성 중인 플레이어의 배치(전장 좌표: 1P r=8~9, 2P r=0~1)
   commanderUid: null,
   selectedDeployUid: null,
@@ -2483,24 +2514,50 @@ function defaultSlotsFor(p) {
   return p === 1 ? DEFAULT_DEPLOY_SLOTS : DEFAULT_DEPLOY_SLOTS.map(s => ({ r: 9 - s.r, c: s.c }));
 }
 
+function emptyDeck() {
+  return { nation: '독일', deployedUnits: [], commanderUid: null };
+}
+
 function commitCurrentDeck() {
-  playerState.decks[playerState.editingPlayer] = {
+  const p = playerState.editingPlayer;
+  const deck = {
     nation: playerState.nation,
     deployedUnits: playerState.deployedUnits,
     commanderUid: playerState.commanderUid
   };
+  playerState.decks[p] = deck;
+  playerState.formations[p][playerState.formationIdx[p]] = deck;   // [v27] 현재 편대 슬롯에도 반영
+}
+
+function loadDeckIntoEditor(deck) {
+  playerState.nation = deck.nation || '독일';
+  playerState.deployedUnits = deck.deployedUnits;
+  playerState.commanderUid = deck.commanderUid;
+  playerState.selectedDeployUid = null;
+  playerState.commanderAssignMode = false;
 }
 
 function switchEditingPlayer(p) {
   if (p === playerState.editingPlayer) return;
   commitCurrentDeck();
   playerState.editingPlayer = p;
-  const deck = playerState.decks[p];
-  playerState.nation = deck.nation || '독일';
-  playerState.deployedUnits = deck.deployedUnits;
-  playerState.commanderUid = deck.commanderUid;
-  playerState.selectedDeployUid = null;
-  playerState.commanderAssignMode = false;
+  const deck = playerState.formations[p][playerState.formationIdx[p]] || emptyDeck();
+  playerState.formations[p][playerState.formationIdx[p]] = deck;
+  playerState.decks[p] = deck;
+  loadDeckIntoEditor(deck);
+  renderGarage();
+}
+
+/* [v27] 편대 전환: 현재 편대를 보관하고 선택한 편대(1~3)를 편집 화면에 불러온다. 전투에는 각 플레이어가 선택해 둔 편대가 사용된다 */
+function switchFormation(i) {
+  const p = playerState.editingPlayer;
+  if (i === playerState.formationIdx[p]) return;
+  commitCurrentDeck();
+  playerState.formationIdx[p] = i;
+  const deck = playerState.formations[p][i] || emptyDeck();
+  playerState.formations[p][i] = deck;
+  playerState.decks[p] = deck;
+  loadDeckIntoEditor(deck);
   renderGarage();
 }
 
@@ -2510,22 +2567,27 @@ function updateDeployOwnerUI() {
   document.getElementById('tabP2').classList.toggle('active', p === 2);
   document.getElementById('deckOwnerLabel').textContent = p + 'P';
   document.getElementById('garageOwnerLabel').textContent = p + 'P';
+  document.querySelectorAll('.formation-tab').forEach(t =>
+    t.classList.toggle('active', Number(t.dataset.f) === playerState.formationIdx[p]));
   document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '맨 위 두 줄(1~2행)';
   document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '전장 최상단 2줄: 1~2행';
 }
 
-/* [v23] 현재 편성 중인 플레이어의 배치·지휘전차를 로컬 스토리지에 저장 (1P/2P 각각 별도 키) */
+/* [v27] 편대 저장: 플레이어당 편대 3개를 하나의 키(배열)에 저장. 현재 선택한 편대만 갱신하고 나머지 슬롯은 기존 저장분을 유지한다 */
+function formationStorageKey(p) { return `armorChess1946.formations.p${p}`; }
+
 function saveDeployLayout() {
   commitCurrentDeck();
   const p = playerState.editingPlayer;
+  const idx = playerState.formationIdx[p];
   const deck = playerState.decks[p];
   if (deck.deployedUnits.length === 0) {
-    showInfoModal('⚠️ 저장할 배치 없음', `${p}P 진형에 배치된 전차가 없습니다.`);
+    showInfoModal('⚠️ 저장할 배치 없음', `${p}P 편대${idx + 1}에 배치된 전차가 없습니다.`);
     return;
   }
   const cmdIdx = deck.deployedUnits.findIndex(u => u.uid === deck.commanderUid);
   const data = {
-    version: 2,
+    version: 3,
     player: p,
     nation: deck.nation,
     savedAt: new Date().toISOString(),
@@ -2533,9 +2595,16 @@ function saveDeployLayout() {
     commanderIndex: cmdIdx    // units 배열 내 지휘전차 위치 (미지정이면 -1)
   };
   try {
-    localStorage.setItem(`armorChess1946.deploy.p${p}`, JSON.stringify(data));
+    let arr = [null, null, null];
+    try {
+      const raw = localStorage.getItem(formationStorageKey(p));
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed)) arr = [parsed[0] || null, parsed[1] || null, parsed[2] || null];
+    } catch (e) { /* 손상된 저장분은 무시 */ }
+    arr[idx] = data;
+    localStorage.setItem(formationStorageKey(p), JSON.stringify(arr));
     showInfoModal('💾 저장 완료',
-      `${p}P 진형 배치(${data.units.length}대)를 저장했습니다.` +
+      `${p}P 편대${idx + 1} 진형 배치(${data.units.length}대)를 저장했습니다.` +
       `<br><span style="font-size:0.82rem; color:var(--text-muted);">다음 실행 때 자동으로 불러옵니다.</span>` +
       (cmdIdx < 0 ? `<br><span style="font-size:0.82rem; color:var(--text-muted);">지휘전차는 아직 지정되지 않았습니다.</span>` : ''));
   } catch (e) {
@@ -2632,6 +2701,13 @@ function updateDeploySummary() {
   const cmdDep = playerState.deployedUnits.find(u => u.uid === playerState.commanderUid);
   const cmdTpl = cmdDep ? TANK_DB.find(t => t.id === cmdDep.tankId) : null;
   const activeNation = cmdTpl ? cmdTpl.nation : null;   // [v25] 한 덱은 한 국가라 지휘전차 국가 = 선택 국가
+
+  // [v27] 국가룰 목록 (선택 국가의 룰만 '(적용됨)' + 굵은 글씨)
+  const ruleListEl = document.getElementById('nationRuleList');
+  ruleListEl.innerHTML = Object.keys(NATION_RULE_INFO).map(nat => {
+    const on = (nat === playerState.nation);
+    return `<div class="acc-item${on ? ' active' : ''}">${NATION_RULE_INFO[nat]}${on ? ' <span class="acc-tag">(적용됨)</span>' : ''}</div>`;
+  }).join('');
 
   // 지휘전차 능력 목록 (지휘전차 국가의 능력만 '(적용됨)' + 굵은 글씨)
   const cmdListEl = document.getElementById('cmdAbilityList');
@@ -3503,9 +3579,10 @@ function openHullDirModal(evasionMode = false) {
   if (!unit) return;
   if (!evasionMode && !canRotateHullNow(unit)) return;
 
-  const costText = evasionMode ? '비상 선회: 기동 포인트 소모 없음 · 선회하지 않아도 됨' : '기동 포인트 1 소모';
+  const costText = evasionMode ? '비상 선회: 기동 포인트 소모 없음' : '기동 포인트 1 소모';
+  // [v27] 3줄: 현재 차체 정면 / 안내 / (기동 포인트 소모)
   document.getElementById('hullDirSubText').textContent =
-    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]} — 변경할 방향을 선택하세요. (${costText})`;
+    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]}\n변경할 방향을 선택하세요.\n(${costText})`;
   document.getElementById('hullDirCancelBtn').textContent = evasionMode ? '선회하지 않음' : '취소 (이전으로 돌아가기)';
 
   DIR_ORDER.forEach(d => {
@@ -4075,7 +4152,7 @@ function updateDetailPanel() {
             <div class="spec-box"><span>장갑</span><strong>- / - / -</strong></div>
           </div>
           <div class="spec-box">
-            <span>차체 방향</span>
+            <span>이동 코스트</span>
             <strong>기물 클릭 시 표시</strong>
           </div>
         </div>
@@ -4094,7 +4171,6 @@ function updateDetailPanel() {
   const ownerTag = unit.owner === 1 ? '1P 아군' : '2P 적군';
   const ownerCls = unit.owner === 1 ? 'p1' : 'p2';
   const buffTag = (battle.buffedUnitId === unit.id) ? ' ⚡' : '';
-  const dirExtra = unit.hasTurret ? '' : ' (정면 사격 고정)';
   const illustContent = unit.illust
     ? illustImgHtml(unit, 'tag', 28, 'width:100%; height:100%; object-fit:contain;')
     : `<div class="fixed-mark-box">${getClassMarkSvg(unit.type, 28)}</div>
@@ -4123,8 +4199,8 @@ function updateDetailPanel() {
           <div class="spec-box"><span>장갑</span><strong>${unit.armF} / ${unit.armS} / ${unit.armR}</strong></div>
         </div>
         <div class="spec-box">
-          <span>차체 방향</span>
-          <strong>${DIR_LABEL[unit.hullDir]}${dirExtra} · 이동 코스트 ${getMoveCost(unit)}</strong>
+          <span>이동 코스트</span>
+          <strong>${getMoveCost(unit)}</strong>
         </div>
       </div>
     </div>
@@ -4506,51 +4582,66 @@ function onDeployPointerCancel(e) {
   board.addEventListener('contextmenu', e => e.preventDefault());   // 모바일 길게 누르기 메뉴 방지
 })();
 
-/* [v23] 저장해 둔 진형 배치(1P/2P)를 실행할 때 자동으로 불러와 편성 상태에 채움 */
+/* [v27] 저장 데이터 한 편대를 검증해 편성(deck)으로 변환. 잘못된 데이터면 null */
+function sanitizeSavedDeck(data, p) {
+  if (!data || !Array.isArray(data.units)) return null;
+  // 국가 정보가 없는(v23~24) 저장은 첫 전차의 국가로 추정
+  const firstTpl = data.units[0] ? TANK_DB.find(t => t.id === data.units[0].tankId) : null;
+  const nation = NATION_ROSTER[data.nation] ? data.nation : (firstTpl ? firstTpl.nation : null);
+  if (!nation) return null;
+  const roster = NATION_ROSTER[nation];
+  const typeCount = {};
+  const rows = deployRowsFor(p);
+  const used = new Set();
+  const units = [];
+  let commanderUid = null;
+
+  data.units.slice(0, nationMaxUnits(nation)).forEach((u, idx) => {
+    const tpl = u ? TANK_DB.find(t => t.id === u.tankId) : null;
+    if (!tpl || tpl.nation !== nation) return;
+    if ((typeCount[tpl.type] || 0) >= roster[tpl.type]) return;
+    if (!Number.isInteger(u.r) || !Number.isInteger(u.c)) return;
+    if (u.r < rows[0] || u.r > rows[1] || u.c < 0 || u.c > 9) return;
+    const key = u.r * 10 + u.c;
+    if (used.has(key)) return;
+    used.add(key);
+    typeCount[tpl.type] = (typeCount[tpl.type] || 0) + 1;
+    const uid = 'dep_' + (deployUidCounter++);
+    units.push({ uid, tankId: u.tankId, r: u.r, c: u.c });
+    if (idx === data.commanderIndex) commanderUid = uid;
+  });
+  return { nation, deployedUnits: units, commanderUid };
+}
+
+/* [v27] 저장해 둔 편대(플레이어당 3개)를 실행할 때 자동으로 불러옴.
+   기존(v23~26) 단일 저장(armorChess1946.deploy.p{p})은 편대1로 이전한다. 실행 시 각 플레이어는 편대1이 선택된 상태로 시작 */
 function loadSavedDecks() {
   [1, 2].forEach(p => {
+    let rawArr = [null, null, null];
     try {
-      const raw = localStorage.getItem(`armorChess1946.deploy.p${p}`);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      if (!data || !Array.isArray(data.units)) return;
-
-      // [v25] 국가 정보가 없는 구버전(v23~24) 저장은 첫 전차의 국가로 추정
-      const firstTpl = data.units[0] ? TANK_DB.find(t => t.id === data.units[0].tankId) : null;
-      const nation = NATION_ROSTER[data.nation] ? data.nation : (firstTpl ? firstTpl.nation : null);
-      if (!nation) return;
-      const roster = NATION_ROSTER[nation];
-      const typeCount = {};
-      const rows = deployRowsFor(p);
-      const used = new Set();
-      const units = [];
-      let commanderUid = null;
-
-      data.units.slice(0, nationMaxUnits(nation)).forEach((u, idx) => {
-        const tpl = u ? TANK_DB.find(t => t.id === u.tankId) : null;
-        if (!tpl || tpl.nation !== nation) return;
-        if ((typeCount[tpl.type] || 0) >= roster[tpl.type]) return;
-        if (!Number.isInteger(u.r) || !Number.isInteger(u.c)) return;
-        if (u.r < rows[0] || u.r > rows[1] || u.c < 0 || u.c > 9) return;
-        const key = u.r * 10 + u.c;
-        if (used.has(key)) return;
-        used.add(key);
-        typeCount[tpl.type] = (typeCount[tpl.type] || 0) + 1;
-        const uid = 'dep_' + (deployUidCounter++);
-        units.push({ uid, tankId: u.tankId, r: u.r, c: u.c });
-        if (idx === data.commanderIndex) commanderUid = uid;
-      });
-
-      playerState.decks[p] = { nation, deployedUnits: units, commanderUid };
+      const raw = localStorage.getItem(formationStorageKey(p));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) rawArr = [parsed[0] || null, parsed[1] || null, parsed[2] || null];
+      } else {
+        const old = localStorage.getItem(`armorChess1946.deploy.p${p}`);
+        if (old) {
+          rawArr[0] = JSON.parse(old);   // 기존 저장 데이터 → 편대1
+          localStorage.setItem(formationStorageKey(p), JSON.stringify(rawArr));   // 새 저장 형식으로 즉시 이전
+        }
+      }
     } catch (e) {
-      // 저장 데이터가 손상되었거나 저장소 사용 불가: 빈 편성으로 시작
+      // 저장 데이터가 손상되었거나 저장소 사용 불가: 빈 편대로 시작
     }
+    for (let i = 0; i < 3; i++) {
+      let deck = null;
+      try { deck = sanitizeSavedDeck(rawArr[i], p); } catch (e) { deck = null; }
+      playerState.formations[p][i] = deck || emptyDeck();
+    }
+    playerState.formationIdx[p] = 0;
+    playerState.decks[p] = playerState.formations[p][0];
   });
-  // 편성 중인 덱(기본 1P)에 반영
-  const cur = playerState.decks[playerState.editingPlayer];
-  playerState.nation = cur.nation || '독일';
-  playerState.deployedUnits = cur.deployedUnits;
-  playerState.commanderUid = cur.commanderUid;
+  loadDeckIntoEditor(playerState.decks[playerState.editingPlayer]);
 }
 loadSavedDecks();
 
