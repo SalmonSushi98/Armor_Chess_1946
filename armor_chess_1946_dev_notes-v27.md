@@ -15,7 +15,7 @@
    * 외부 라이브러리나 별도 CSS/JS 파일 분리 없이, 단일 HTML 파일 안에 `<style>`과 `<script>`(Vanilla JS)를 통합 유지하여 모바일/PC 반응형 및 오프라인 단독 실행이 가능하게 한다.
 
 3. **전차 일러스트 에셋 규칙 (v18):**
-   * 폴더: HTML 파일과 같은 위치의 `assets/Tank Images/` (상수 `TANK_IMG_DIR`). 파일명은 `TANK_DB`의 `illust`에 `TANK_IMG_DIR + '파일명'` 형태로 연결한다.
+   * 폴더: HTML 파일과 같은 위치의 `assets/Tank Images/` (상수 `TANK_IMG_DIR`). **v27부터 국가별 하위 폴더로 분리**: 독일 `DE/`, 미국 `US/`, 소련 `RU/`. 파일은 `TANK_DB`의 `illust`에 `TANK_IMG_DIR + '국가폴더/파일명'` 형태로 연결한다(예: `TANK_IMG_DIR + 'US/M4A3_Sherman.png'`).
    * 연결된 이미지 파일명(12종. 소환 T-34 일러스트는 **v2.5에서 소환 능력이 제거되며 폐지**): 
      * 독일: `Panzer_Ⅱ.png`(2호전차), `Panther_Ausf_D.png`(판터D), `Tiger_Ⅰ.png`(티거I), `Jagdpanther.png`(야크트판터)
      * 미국: `M3_Stuart.png`(스튜어트), `M4_Sherman.png`(M4A3E8 셔먼), `M26_Pershing.png`(퍼싱), `M18_Hellcat.png`(헬캣)
@@ -446,4 +446,5 @@
 * **국가룰 박스:** 지휘전차 능력 박스 위에 추가. 현재는 소련만(시작할 때 더 많은 전차 배치). 소련은 지휘전차 능력 목록에서 제외.
 * **선회창 문구:** 일반·비상 선회 모두 3줄(현재 차체 정면 / 방향 선택 안내 / 기동 포인트 소모 여부). 비상 선회는 `(비상 선회: 기동 포인트 소모 없음)`만 표시.
 * **상세 패널:** `차체 방향` 칸 제거, `이동 코스트`만 표시(차체 방향은 기물 마크의 방향으로 확인).
+* **전차 일러스트 경로 변경:** `assets/Tank Images/` 아래를 국가별 폴더(`DE/`, `US/`, `RU/`)로 분리하고 `TANK_DB`의 `illust` 경로를 갱신. 미국 파일명 변경: 스튜어트 `M5A1_Stuart.png`, 셔먼 `M4A3_Sherman.png`(기존 `M3_Stuart.png`, `M4_Sherman.png`). 파일이 없으면 병과 마크로 자동 대체되는 기존 동작은 그대로.
 * 파일을 v27로 올림(`armor_chess_1946-v27.html`, `armor_chess_1946_dev_notes-v27.md`). v26 이하 파일은 이전 버전으로 그대로 보존.
