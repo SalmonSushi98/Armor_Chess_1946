@@ -17,9 +17,9 @@
 3. **전차 일러스트 에셋 규칙 (v18):**
    * 폴더: HTML 파일과 같은 위치의 `assets/Tank Images/` (상수 `TANK_IMG_DIR`). **v27부터 국가별 하위 폴더로 분리**: 독일 `DE/`, 미국 `US/`, 소련 `RU/`. 파일은 `TANK_DB`의 `illust`에 `TANK_IMG_DIR + '국가폴더/파일명'` 형태로 연결한다(예: `TANK_IMG_DIR + 'US/M4A3_Sherman.png'`).
    * 연결된 이미지 파일명(12종. 소환 T-34 일러스트는 **v2.5에서 소환 능력이 제거되며 폐지**): 
-     * 독일: `Panzer_Ⅱ.png`(2호전차), `Panther_Ausf_D.png`(판터D), `Tiger_Ⅰ.png`(티거I), `Jagdpanther.png`(야크트판터)
-     * 미국: `M3_Stuart.png`(스튜어트), `M4_Sherman.png`(M4A3E8 셔먼), `M26_Pershing.png`(퍼싱), `M18_Hellcat.png`(헬캣)
-     * 소련: `BT-7.png`, `T-34-85.png`(T-34/85), `IS-2.png`, `SU-100.png`, ~~소환 T-34 `T-34.png`~~ (v2.5에서 소환 T-34 유닛이 사라져 일러스트도 없음, 코드에서 연결 제거됨 — `assets/Tank Images/T-34.png` 파일은 더 이상 사용하지 않으므로 삭제해도 무방)
+     * 독일 (`assets/Tank Images/DE/`): `Panzer_Ⅱ.png`(2호전차), `Panther_Ausf_D.png`(판터D), `Tiger_Ⅰ.png`(티거I), `Jagdpanther.png`(야크트판터)
+     * 미국 (`assets/Tank Images/US/`): `M5A1_Stuart.png`(M5 스튜어트), `M4A3_Sherman.png`(M4 셔먼), `M26_Pershing.png`(M26 퍼싱), `M18_Hellcat.png`(M18 헬캣) — v27에서 스튜어트 `M3_Stuart.png` → `M5A1_Stuart.png`, 셔먼 `M4_Sherman.png` → `M4A3_Sherman.png`로 파일명 변경
+     * 소련 (`assets/Tank Images/RU/`): `BT-7.png`, `T-34-85.png`(T-34/85), `IS-2.png`, `SU-100.png`, ~~소환 T-34 `T-34.png`~~ (v2.5에서 소환 T-34 유닛이 사라져 일러스트도 없음, 코드에서 연결 제거됨 — `T-34.png` 파일은 더 이상 사용하지 않으므로 삭제해도 무방)
      * 파일명의 `Ⅱ`(U+2161)·`Ⅰ`(U+2160)는 로마숫자 한 글자이며 알파벳 `II`·`I`가 아님.
    * 표시 위치: 전투 화면 상세 카드 일러스트 칸, 전투 통계 화면 전차 카드. 이미지는 **잘리지 않도록 `object-fit: contain`** 으로 표시하며, 이미지가 있는 칸(`.has-img`)은 배경을 흰색(`#ffffff`)으로 맞춰 여백이 흰색으로 보이게 한다. 통계 화면 일러스트 칸은 4:3 비율(모바일 64×48px / PC 92×69px). 새 일러스트는 가로형 4:3, 흰색(`#ffffff`) 배경 기준으로 제작하면 가장 자연스럽다. 이미지 로드 실패 시 `illustFallback()`이 병과 SVG 마크(+국가·병과 태그)로 대체한다. 경로는 `encodeURI()`로 처리하므로 공백·한글·특수문자 파일명도 가능하다.
    * ~~소련 지휘전차가 소환하는 `T-34`는 `summonSovietT34()` 안에서 `T-34.png`를 직접 연결한다.~~ → **v2.5에서 소환 T-34가 폐지**되어 `summonSovietT34()`와 `T-34.png` 연결이 모두 삭제되었다. 소환 T-34 전용 일러스트는 없다(소련의 일반 전차 `T-34/85`는 `T-34-85.png`를 그대로 사용).
@@ -176,7 +176,7 @@
 * `TANK_IMG_DIR`: 전차 일러스트 폴더 경로(`'assets/Tank Images/'`, v18).
 * `TANK_DB`: 대표 전차 12종 배열 (`id`, `name`, `nation`, `type`, `illust`). `illust`는 이미지 파일 경로이며 12종 모두 연결됨.
   * 독일: `ger_pz2`('2호전차'), `ger_pantherD`('판터D'), `ger_tiger1`('티거I'), `ger_jpanther`('야크트판터')
-  * 미국: `usa_stuart`('스튜어트'), `usa_sherman`('M4A3E8 셔먼'), `usa_pershing`('퍼싱'), `usa_hellcat`('헬캣')
+  * 미국: `usa_stuart`('M5 스튜어트'), `usa_sherman`('M4 셔먼'), `usa_pershing`('M26 퍼싱'), `usa_hellcat`('M18 헬캣') — v27에서 표기명 변경(기존 '스튜어트', 'M4A3E8 셔먼', '퍼싱', '헬캣')
   * 소련: `ussr_bt7`('BT-7'), `ussr_t3485`('T-34/85'), `ussr_is2`('IS-2'), `ussr_su100`('SU-100')
 * `COMMANDER_ABILITY_INFO`: 국가별 지휘전차 특수능력 설명 맵(소련은 '능력 없음' 문구).
 * `NATION_ROSTER` (v25): 국가별 병과 최대 편성 대수. `CLASS_ORDER`: 카드 표시 순서 `['중전차','중형전차','구축전차','경전차']`.
@@ -447,4 +447,6 @@
 * **선회창 문구:** 일반·비상 선회 모두 3줄(현재 차체 정면 / 방향 선택 안내 / 기동 포인트 소모 여부). 비상 선회는 `(비상 선회: 기동 포인트 소모 없음)`만 표시.
 * **상세 패널:** `차체 방향` 칸 제거, `이동 코스트`만 표시(차체 방향은 기물 마크의 방향으로 확인).
 * **전차 일러스트 경로 변경:** `assets/Tank Images/` 아래를 국가별 폴더(`DE/`, `US/`, `RU/`)로 분리하고 `TANK_DB`의 `illust` 경로를 갱신. 미국 파일명 변경: 스튜어트 `M5A1_Stuart.png`, 셔먼 `M4A3_Sherman.png`(기존 `M3_Stuart.png`, `M4_Sherman.png`). 파일이 없으면 병과 마크로 자동 대체되는 기존 동작은 그대로.
+* **전차 이름 표기 변경(미국):** 스튜어트 → `M5 스튜어트`, M4A3E8 셔먼 → `M4 셔먼`, 퍼싱 → `M26 퍼싱`, 헬캣 → `M18 헬캣`(`TANK_DB`의 `name`; 일러스트 파일명은 별개).
+* **전투 HUD(지휘전차 현황) 개편:** 1P·2P 모두 **가운데 정렬**, 구성은 `👑 1P 지휘전차`(2P는 `2P 지휘전차 👑`) → 전차 이름 → 체력바 → **체력 수치(`#p1CmdHpText`/`#p2CmdHpText`, 체력바 아래)**. 모바일에서 HP 수치가 줄바꿈되던 문제 해결. 이름 옆 `(국가 · 병과)` 괄호는 삭제하고 이름만 표시(상세 카드·통계의 국가·병과 태그는 유지).
 * 파일을 v27로 올림(`armor_chess_1946-v27.html`, `armor_chess_1946_dev_notes-v27.md`). v26 이하 파일은 이전 버전으로 그대로 보존.

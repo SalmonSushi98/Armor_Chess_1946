@@ -490,8 +490,10 @@
     padding: 8px 12px;
   }
 
-  .player-stat { display: flex; flex-direction: column; gap: 3px; }
-  .player-stat.p2 { text-align: right; }
+  .player-stat { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; }   /* [v27] 1P·2P 모두 가운데 정렬 */
+  .player-stat .hq-bar { width: 100%; }
+  .cmd-hp-text { font-size: 0.78rem; font-weight: 700; }   /* [v27] 체력 수치는 체력바 아래 */
+  .player-stat.p2 { text-align: center; }
   .player-badge { font-size: 0.78rem; font-weight: 700; }
   .cmd-sub { font-size: 0.68rem; color: var(--text-muted); }
 
@@ -1795,18 +1797,20 @@
   <section id="screen-battle" class="screen">
     <div class="battle-hud">
       <div class="player-stat p1">
-        <div class="player-badge">👑 1P 지휘전차 <span id="p1CmdHpText">-/-</span></div>
+        <div class="player-badge">👑 1P 지휘전차</div>
         <div id="p1CmdName" class="cmd-sub">미배치</div>
         <div class="hq-bar"><div id="p1CmdBar" class="hq-fill" style="width:100%"></div></div>
+        <div id="p1CmdHpText" class="cmd-hp-text">-/-</div>
       </div>
       <div class="turn-center">
         <div id="turnCounter" class="turn-num">TURN 1 / 25</div>
         <div id="turnIndicator" class="turn-who turn-p1">1P 턴</div>
       </div>
       <div class="player-stat p2">
-        <div class="player-badge"><span id="p2CmdHpText">-/-</span> 2P 지휘전차 👑</div>
+        <div class="player-badge">2P 지휘전차 👑</div>
         <div id="p2CmdName" class="cmd-sub">미배치</div>
         <div class="hq-bar"><div id="p2CmdBar" class="hq-fill" style="width:100%"></div></div>
+        <div id="p2CmdHpText" class="cmd-hp-text">-/-</div>
       </div>
     </div>
 
@@ -1933,10 +1937,10 @@ const TANK_DB = [
   { id: 'ger_jpanther', name: '야크트판터', nation: '독일', type: '구축전차', illust: TANK_IMG_DIR + 'DE/Jagdpanther.png' },
 
   // 미국 (4종)
-  { id: 'usa_stuart',   name: '스튜어트',    nation: '미국', type: '경전차',   illust: TANK_IMG_DIR + 'US/M5A1_Stuart.png' },
-  { id: 'usa_sherman',  name: 'M4A3E8 셔먼', nation: '미국', type: '중형전차', illust: TANK_IMG_DIR + 'US/M4A3_Sherman.png' },
-  { id: 'usa_pershing', name: '퍼싱',        nation: '미국', type: '중전차',   illust: TANK_IMG_DIR + 'US/M26_Pershing.png' },
-  { id: 'usa_hellcat',  name: '헬캣',        nation: '미국', type: '구축전차', illust: TANK_IMG_DIR + 'US/M18_Hellcat.png' },
+  { id: 'usa_stuart',   name: 'M5 스튜어트', nation: '미국', type: '경전차',   illust: TANK_IMG_DIR + 'US/M5A1_Stuart.png' },
+  { id: 'usa_sherman',  name: 'M4 셔먼',      nation: '미국', type: '중형전차', illust: TANK_IMG_DIR + 'US/M4A3_Sherman.png' },
+  { id: 'usa_pershing', name: 'M26 퍼싱',     nation: '미국', type: '중전차',   illust: TANK_IMG_DIR + 'US/M26_Pershing.png' },
+  { id: 'usa_hellcat',  name: 'M18 헬캣',     nation: '미국', type: '구축전차', illust: TANK_IMG_DIR + 'US/M18_Hellcat.png' },
 
   // 소련 (4종)
   { id: 'ussr_bt7',     name: 'BT-7',        nation: '소련', type: '경전차',   illust: TANK_IMG_DIR + 'RU/BT-7.png' },
@@ -4091,13 +4095,13 @@ function updateHud() {
   const c1Hp = cmd1 ? cmd1.hp : 0;
   const c1Max = cmd1 ? cmd1.maxHp : 1;
   document.getElementById('p1CmdHpText').textContent = `${c1Hp}/${c1Max}`;
-  document.getElementById('p1CmdName').textContent = cmd1 ? `${cmd1.name} (${cmd1.nation} · ${cmd1.type})` : '격파됨';
+  document.getElementById('p1CmdName').textContent = cmd1 ? cmd1.name : '격파됨';
   document.getElementById('p1CmdBar').style.width = `${(c1Hp / c1Max) * 100}%`;
 
   const c2Hp = cmd2 ? cmd2.hp : 0;
   const c2Max = cmd2 ? cmd2.maxHp : 1;
   document.getElementById('p2CmdHpText').textContent = `${c2Hp}/${c2Max}`;
-  document.getElementById('p2CmdName').textContent = cmd2 ? `${cmd2.name} (${cmd2.nation} · ${cmd2.type})` : '격파됨';
+  document.getElementById('p2CmdName').textContent = cmd2 ? cmd2.name : '격파됨';
   document.getElementById('p2CmdBar').style.width = `${(c2Hp / c2Max) * 100}%`;
 
   document.getElementById('turnCounter').textContent = `TURN ${battle.turn} / ${battle.maxTurns}`;
