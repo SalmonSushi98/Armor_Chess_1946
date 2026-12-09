@@ -1,0 +1,13 @@
+{
+  "name": "armor-chess-1946-online",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node tools/bot_client.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
