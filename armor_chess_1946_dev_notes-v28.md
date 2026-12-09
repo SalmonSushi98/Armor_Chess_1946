@@ -285,7 +285,158 @@
 
 * **모바일 앱 패키징:** 단일 HTML/CSS/JS 구조를 유지한 채 **Capacitor**로 Android(APK/AAB)·iOS(IPA) 래핑 배포.
 * **웹·앱 동시 플레이 아키텍처:** WebSocket 또는 실시간 BaaS 기반 권위 있는 서버(Server-Authoritative)에서 턴 검증, 주사위 난수(`1d6`, `D3`) 확정, HP 차감 및 승패 판정을 수행해 웹·앱 클라이언트에 동일 상태를 동기화함.
+* **상세 설계:** 방 코드 입장 방식의 구체 설계는 아래 5-1절 참조.
 * **핵심 이벤트 프로토콜:** `ROOM_CREATE`, `ROOM_JOIN`, `MATCH_READY`, `ABILITY_SELECT`, `ABILITY_SKIP`, `UNIT_MOVE`, `UNIT_ROTATE`, `UNIT_ATTACK`, `DICE_ROLL_REQ`, `TURN_END`, `STATE_SYNC`.
+
+## 5-1. 온라인 1대1 대전 설계: 방 코드 입장 방식 (v28 기록, 미구현)
+
+> 범위: **방 코드로 입장하는 친구 대전만** 먼저 만든다. 랜덤 매칭·랭킹·관전·채팅은 범위 밖. 랜덤 매칭은 나중에 "대기열이 두 명을 묶어 방 코드를 자동 발급"하는 형태로 같은 방 시스템에 얹는다. 목표: 서버 비용 0원(무료 플랜 한도 내), 주사위 조작 불가.
+
+### A. 전체 구조
+* **호스팅:** Cloudflare 한 곳. 게임 HTML은 정적 파일(Workers static assets, 무료·무제한), 서버는 **Worker 1개 + Durable Object(`Room`) 클래스 1개**. 방 하나 = Durable Object 인스턴스 하나(`getByName(방코드)`). 무료 플랜은 SQLite 저장소 방식의 Durable Object만 가능하므로 처음부터 SQLite 방식으로 만든다.
+* **통신:** 클라이언트 ↔ `wss://<도메인>/ws/<방코드>` 웹소켓 1개. 서버 권위(Server-Authoritative): 클라이언트는 **행동 요청만** 보내고 서버가 규칙 검증·주사위·HP·승패를 확정한 뒤 결과를 양쪽에 전송.
+* **무료 한도 절약 규칙:** ① 웹소켓 **Hibernation API** 사용(`ctx.acceptWebSocket`, 메시지 핸들러 방식) ② 생존 확인은 `setWebSocketAutoResponse`(자동 ping/pong)로 처리해 코드 실행·과금을 피함 ③ 서버→클라이언트는 전체 상태가 아니라 **이벤트(변화분)** 위주로 전송(재접속·불일치 때만 `STATE_SYNC` 전체 전송) ④ 방은 `alarm`으로 **종료/방치 후 자동 삭제**.
+
+### B. 화면 흐름 (기존 화면에 추가)
+`#screen-intro` → `[온라인 전투]` (현재 "미구현" 안내 모달을 대체) → **`#screen-online-lobby`**(신규) → **`#screen-online-room`**(신규, 대기실) → `#screen-deck`(온라인 모드) → `#screen-battle` → 결과 모달 → `#screen-stats`.
+1. **로비:** `[방 만들기]`, 코드 입력칸 + `[입장]`, `[뒤로]`. 입력 오류(없는 방·가득 찬 방·버전 불일치)는 기존 안내 모달(`showInfoModal`)로 표시.
+2. **대기실:** 큰 글씨 방 코드 + `[코드 복사]`(모바일은 공유 시트 가능하면 사용), 좌석 표시(1P 방장 / 2P 상대), 상대 입장 시 `편성하러 가기`. 방장이 나가면 방 폐쇄.
+3. **편성(온라인 모드):** 자신의 좌석 하나만 편집(1P/2P 탭 숨김·고정, 편대 1~3 탭은 유지해 그중 하나를 선택). `전투 시작` 대신 **`준비 완료`** 버튼(누르면 편성 잠금, 다시 누르면 해제). **상대 편성은 비공개**이며 양쪽이 준비 완료되면 서버가 동시에 공개하며 전투 시작.
+4. **전투:** 내 턴에만 조작 가능(상대 턴에는 입력 잠금 + `상대 턴` 표시). **2P는 화면을 180° 돌려서 본다**(아래 B-1절): 내 전차가 항상 화면 아래쪽, 정면이 위쪽이라 1P와 똑같은 모습으로 보인다. `전투 포기`는 `FORFEIT`(기권패)로 변경.
+5. **종료:** 결과 모달의 `재경기`는 **양쪽이 모두 눌러야** 같은 편성으로 재시작, `게임 종료`는 통계 화면 후 로비로 복귀(방 폐쇄).
+
+### B-1. 2P 화면 180° 회전 (온라인 모드 전용)
+* **목적:** 양쪽 플레이어 모두 자기 전차를 **화면 아래쪽에서 위쪽(적)을 보고** 진행한다. 2P가 보는 화면은 1P가 보는 화면과 같은 모양이다. 서버·규칙·저장 데이터의 좌표는 **항상 기준 좌표(1P 하단 `r=8~9`, 2P 상단 `r=0~1`)** 그대로이며, 회전은 **클라이언트 화면 표시·입력 처리에서만** 한다(프로토콜 변경 없음).
+* **변환:** `seat === 2`일 때 화면 좌표 `(vr, vc) = (9 - r, 9 - c)`, 역변환도 동일(`toView`, `toModel`). 방향은 `N↔S`, `E↔W`로 바뀐다(`viewDir`). 1P는 변환 없음.
+* **적용 범위(모두 변환 함수를 거치도록 한다):** 보드 칸 그리기, 기물 위치·이동 애니메이션 경로, 병과 마크·차체 정면 변/마크 회전 각도(화면 방향 기준), 포인터 → 칸 변환(`boardCellFromEvent`)과 경로 그리기(`pathDraw`) 좌표, 이동 가능 칸·사격 범위·지휘전차 능력 범위·비상 회피 칸 하이라이트, 선회창 십자 패드(눌린 화면 방향을 기준 방향으로 되돌려 `UNIT_ROTATE`로 전송), `DIR_LABEL` 표기(`상/하/좌/우`는 항상 내 화면 기준), 전투 로그의 `(n행, m열)` 좌표, 편성 화면의 초기 배치 미리보기 판(2P도 1P와 같은 모양: 앞줄 위·뒷줄 아래, 드래그 좌표 변환 포함).
+* **서버 통신은 기준 좌표만 사용:** `UNIT_MOVE`의 경로·`ATTACK` 등은 `toModel`로 바꿔 보내고, 받은 `EVENTS`는 `toView`로 바꿔 표시한다.
+* **소련 국가룰 표기:** 아군 진영 방향은 기준 좌표로는 1P 행 증가·2P 행 감소지만, 회전 덕분에 **양쪽 모두 화면에서 항상 "아래쪽"** 이다. 온라인 모드의 국가룰 설명 문구는 "아군 진영 방향(화면 아래쪽)"으로 표시한다(연습 모드는 기존 `1P는 아래, 2P는 위` 문구 유지).
+* **이름 표시는 유지:** 화면 모양만 같게 보일 뿐 플레이어 이름은 그대로 `1P`/`2P`이며, 내 쪽에는 `(나)`를 덧붙여 구분한다(HUD·통계 화면의 좌우 배치는 `나`가 왼쪽 또는 아래쪽이 되도록 정리 — 구현 시 확정). 로그·결과 문구도 `1P`/`2P`를 유지해 서로 대화로 상황을 공유하기 쉽게 한다.
+* **연습 모드(한 기기 2인)는 회전하지 않는다**(현재 동작 유지).
+* 구현 방식 권장: CSS `rotate(180deg)`로 보드 전체를 돌리면 글자·번호·화살표를 모두 다시 뒤집어야 해서 오류가 많으므로, **좌표 변환 함수(`toView`/`toModel`/`viewDir`)를 렌더링·입력 코드에 끼우는 방식**으로 구현한다.
+
+### C. 방 코드
+* **숫자 6자리만 사용**(`000000`~`999999`, 문자 없음, 앞자리 0 허용이라 코드는 문자열로 다룬다). 입력칸은 숫자 키패드(`inputmode="numeric"`, `maxlength=6`)를 띄우고 숫자 외 입력은 무시한다. 조합이 100만 개로 적어 추측 위험이 있으므로 **활성 방 코드만 유효**하고(방이 만료되면 코드는 즉시 재사용 가능), 입장 시도 속도 제한을 엄격히 둔다(아래 보안 항목).
+* 방 생성: Worker가 무작위 코드를 만들고 해당 Durable Object에 `create`를 요청. 이미 사용 중이면 재발급(최대 몇 회). 방 상태 `LOBBY → FORMATION → BATTLE → RESULT → CLOSED`.
+* 보안: 코드 추측 방지를 위해 IP/연결당 **입장 시도 속도 제한**(예: 1분 5회, 연속 실패 시 일정 시간 차단). 코드가 없는 방·가득 찬 방·만료된 방은 모두 같은 `ROOM_NOT_FOUND`로 응답해 존재 여부를 알려 주지 않는다. 대기실에 오래 머무는 방은 짧게 만료시켜 동시 활성 방 수를 작게 유지한다. 방은 2명만(3번째 접속은 `ROOM_FULL`).
+* 수명: 생성 후 30분 안에 상대가 없거나, 전투 종료·양쪽 이탈 후 10분이 지나면 `alarm`으로 삭제.
+
+### D. 신원·재접속
+* 클라이언트가 최초 1회 무작위 `playerToken`을 만들어 `localStorage`(`armorChess1946.online.token`)에 저장. `JOIN`에 포함하면 서버가 **토큰 → 좌석**을 기억한다. 같은 토큰의 재접속은 같은 좌석으로 복귀하고 `STATE_SYNC`(현재 방 상태·전투 전체 상태)를 받는다. (로그인/계정 없음, 닉네임 없음 — 화면에는 `1P`/`2P`만 표시.)
+* **끊김 처리(유예 시간):** 폰 화면이 꺼지거나 네트워크가 잠깐 끊겨도 바로 기권패로 하지 않고, **돌아올 때까지 기다려 주는 시간**이 유예 시간이다. 상대에게 `OPPONENT_DISCONNECTED` 알림, 전투 중이면 **120초 유예** 후에도 돌아오지 않으면 끊긴 쪽 기권패(`reason: 'disconnect'`). 돌아오면 `OPPONENT_RECONNECTED`. 유예 시간 동안 해당 턴은 진행하지 않고 대기.
+* **턴 제한 시간**은 v1에서 넣지 않는다(후속 과제: 상태 머신에 `turnDeadline`과 `alarm` 추가).
+
+### E. 서버가 가지는 상태
+```
+room = {
+  code, status,                 // LOBBY | FORMATION | BATTLE | RESULT | CLOSED
+  seats: { 1: {token, connected, formation, ready}, 2: {...} },
+  rulesVersion,
+  battle: {                     // 기존 클라이언트 battle 객체에서 UI 필드를 뺀 순수 상태
+    turn, currentPlayer, remMove, remAttack, units[],
+    phase,                      // 아래 F절 상태 머신
+    buffedUnitId, germanBonusActive, evasionUnitId, evasionRotateUnitId,
+    stats{}, gameOver, result
+  },
+  rematch: { 1:false, 2:false }
+}
+```
+`pendingDice`는 클라이언트 모달 상태이므로 서버는 `phase`와 `pending`(대기 중인 판정 종류·대상)으로 대체한다.
+
+### F. 서버 상태 머신 (`battle.phase`)
+서버는 **현재 phase에서 현재 플레이어가 보낼 수 있는 메시지만** 수락하고 나머지는 `ERROR { code: 'INVALID_PHASE' }`로 거절한다.
+| phase | 의미 | 수락하는 메시지 |
+| :--- | :--- | :--- |
+| `ABILITY` | 턴 시작 지휘전차 능력 선택(독일 버프/미국 수리) | `ABILITY_USE`, `ABILITY_SKIP` |
+| `ABILITY_HEAL_ROLL` | 미국 D3 굴림 대기 | `DICE_ROLL_REQ` |
+| `ACTION` | 일반 행동 | `UNIT_MOVE`, `UNIT_ROTATE`, `ATTACK`, `END_TURN` |
+| `SOV_MOVE_ROLL` | 소련 이동 주사위 굴림 대기(이동 경로는 서버가 보관) | `DICE_ROLL_REQ` |
+| `SOV_MOVE_CHOICE` | 2 이하: 내구도 -1 이동/포기 선택(재시도 안내 포함) | `MOVE_CHOICE { pay: boolean }` |
+| `TD_DODGE_ROLL` | 구축전차 회피 굴림 대기 | `DICE_ROLL_REQ` |
+| `PEN_ROLL` | 관통 주사위 굴림 대기 | `DICE_ROLL_REQ` |
+| `SHOT_CHOICE` | 사격 후 `연속 사격`/`같은 대상 연속`/`결과 확인` 선택 | `SHOT_CHOICE { action }` |
+| `EVASION` | 경전차 비상 회피 이동 선택 | `EVASION_MOVE`, `EVASION_SKIP` |
+| `EVASION_ROTATE` | 비상 선회 선택 | `UNIT_ROTATE`, `EVASION_ROTATE_SKIP` |
+| `GAME_OVER` | 종료 | `REMATCH_REQUEST`, `LEAVE` |
+* **주사위는 서버에서 굴린다.** 화면 연출은 유지: 클라이언트는 기존처럼 주사위 모달을 열고 사용자가 `굴리기`를 누르면 `DICE_ROLL_REQ`를 보내며, 서버 응답의 값으로 굴림 애니메이션을 끝내고 결과를 표시한다(기존 UX 그대로, 난수만 서버). 난수는 `crypto.getRandomValues`.
+* 유닛 ID는 현재 규칙(`u{owner}_{idx}`)을 그대로 사용한다.
+
+### G. 메시지 프로토콜 (JSON, 모든 메시지에 `t` 필드)
+**클라이언트 → 서버**
+| `t` | 내용 |
+| :--- | :--- |
+| `JOIN` | `{ code, token, rulesVersion }` (방 만들기는 HTTP `POST /api/rooms` → `{ code }` 후 JOIN) |
+| `SET_FORMATION` | `{ nation, units:[{tankId,r,c}], commanderIndex }` (편성 화면 저장 형식 `version:3`과 동일 구조) |
+| `READY` | `{ ready: boolean }` |
+| `UNIT_MOVE` | `{ unitId, path:[{r,c}...] }` (경로 전체, 시작 칸 포함 — 기존 `executeMove`의 `pathOverride`와 동일) |
+| `UNIT_ROTATE` | `{ unitId, dir }` |
+| `ATTACK` | `{ attackerId, targetId }` |
+| `DICE_ROLL_REQ` | `{}` (현재 phase의 판정을 굴림) |
+| `MOVE_CHOICE` / `SHOT_CHOICE` | `{ pay }` / `{ action: 'chain' \| 'end' }` |
+| `ABILITY_USE` / `ABILITY_SKIP` | `{ targetId }` / `{}` |
+| `EVASION_MOVE` / `EVASION_SKIP` / `EVASION_ROTATE_SKIP` | `{ path }` / `{}` / `{}` |
+| `END_TURN`, `FORFEIT`, `REMATCH_REQUEST`, `LEAVE` | `{}` |
+
+**서버 → 클라이언트**
+| `t` | 내용 |
+| :--- | :--- |
+| `JOINED` | `{ seat, room }` (방 상태 요약) |
+| `ROOM_UPDATE` | 좌석·준비 상태 변화 |
+| `OPPONENT_JOINED` / `OPPONENT_LEFT` / `OPPONENT_DISCONNECTED` / `OPPONENT_RECONNECTED` | 상대 상태 알림 |
+| `MATCH_START` | `{ units[], firstPlayer: 1, rulesVersion }` (양쪽 편성 공개) |
+| `EVENTS` | `{ seq, events:[...] }` — 이동·선회·사격 결과(주사위 값·피해)·HP 변화·격파·능력 사용·턴 전환·phase 변경 등 **순서 있는 변화분**. 클라이언트는 이를 받아 기존 렌더링/모달 큐/애니메이션으로 재생 |
+| `STATE_SYNC` | 전체 전투 상태(재접속·`seq` 불일치 시) |
+| `GAME_OVER` | `{ result, stats }` |
+| `ERROR` | `{ code, message }` — `ROOM_NOT_FOUND`, `ROOM_FULL`, `VERSION_MISMATCH`, `INVALID_PHASE`, `NOT_YOUR_TURN`, `ILLEGAL_ACTION`, `RATE_LIMITED`, `BAD_FORMATION` |
+* 모든 서버 이벤트에 증가하는 `seq`를 붙여 순서 누락을 감지한다. 클라이언트는 `UNIT_MOVE` 같은 요청을 **낙관적으로 적용하지 않고** 서버 이벤트가 올 때까지 입력을 잠근다(턴제라 지연 영향이 작음).
+
+### H. 서버 검증 항목 (클라이언트를 믿지 않는다)
+* 공통: 좌석/현재 플레이어/phase 일치, 유닛 소유자, 메시지 크기·형식·속도 제한(예: 초당 20개 초과 시 `RATE_LIMITED`).
+* 편성: 국가 1개, `NATION_ROSTER` 병과 한도, 배치 행(1P `r=8~9`, 2P `r=0~1`), 중복 칸 없음, 지휘전차 지정, 1대 이상(`sanitizeSavedDeck`와 같은 규칙).
+* 이동: 경로가 상하좌우 인접·빈 칸·중복 없음, 길이 ≤ `mov`(시너지 삭제 후 기본값), 기동 포인트 ≥ 이동 코스트(독일 버프 예외 `isBonusUnit`), 소련 규칙(`pathHasHomewardStep`, `sovFailed`, 내구도 1이면 패널티 불가), 경전차 비상 회피는 2칸 이내·턴당 1회.
+* 선회: 기동 포인트 1(비상 선회 제외), 방향 변경.
+* 사격: 사거리·사선(차단)·구축전차 정면 제한·경전차 묶음 규칙(`attacksUsedThisTurn`, 같은 대상 제한)·사격 포인트·독일 버프.
+* 판정은 모두 서버 계산: 구축전차 회피, 관통 피해(`관통+주사위+1-장갑`), 미국 D3, 소련 이동 주사위, 격파·승패(`checkVictory`, 25턴 `judgeTurnLimit`).
+
+### I. 코드 구조 변경 (가장 큰 선행 작업)
+현재 규칙 코드는 `battle`을 직접 바꾸면서 DOM 갱신·모달·애니메이션을 함께 호출한다. 서버에서 같은 규칙을 돌리려면 **순수 규칙 모듈**이 필요하다.
+1. **`rules` 모듈 분리(DOM 의존 없음):** 상수(`CLASS_STATS`, `TANK_DB`의 id·국가·병과, `NATION_ROSTER`, `MOVE_COST`), `createBattle(decks)`, `getValidMoveCells`, `getAttackTargets`/`getAttackRangeCells`, `validatePath`, `applyAction(state, action, rng) → { state, events }`. 난수는 `rng` 함수를 주입(서버=crypto, 로컬 테스트=시드 고정).
+2. **단일 파일 유지:** HTML 안에 `/* ==RULES-BEGIN== */ … /* ==RULES-END== */` 구획으로 두고, **빌드 스크립트가 이 구획을 서버용 파일로 복사**한다(한 곳만 고치면 되도록). 클라이언트가 `rulesVersion`을 서버와 비교해 불일치 시 `VERSION_MISMATCH`.
+3. **연습 모드도 같은 `applyAction`을 사용**하게 바꾸면 규칙이 한 곳에만 존재하고 온라인/로컬이 어긋나지 않는다. UI 쪽 함수(`executeMove` 등)는 "입력 → 액션 생성 → (로컬은 즉시 적용 / 온라인은 서버 전송) → `events` 재생"으로 얇게 만든다.
+4. **이벤트 재생기:** 서버의 `events`를 받아 기존 `animateUnitAlongPath`, `animateHullTurn`, 주사위 모달 큐, `addLog`, `renderBoard`로 표현하는 `playEvents(events)` 신설. 통계(`battle.stats`)는 이벤트에서 클라이언트가 계산하거나 `GAME_OVER`로 받는다.
+
+### J. 서버 파일 구성 (예정)
+```
+online/
+  wrangler.toml          // Worker + Durable Object(Room, SQLite) + 정적 파일 설정
+  src/worker.js          // 라우팅: POST /api/rooms, GET /ws/:code (Room으로 전달), 정적 파일
+  src/room.js            // Room Durable Object: 좌석·준비·재접속·phase 머신·alarm 정리
+  src/rules.js           // HTML의 RULES 구획에서 빌드로 복사(직접 수정 금지)
+  tools/extract_rules.js // 구획 추출 스크립트
+  tools/bot_client.js    // 테스트용 자동 클라이언트(두 접속으로 한 판 진행)
+```
+
+### K. 구현 단계
+1. **P0 규칙 분리:** 순수 `rules` 구획 + `applyAction`, 연습 모드가 이를 사용하도록 이전. 기존 동작이 그대로인지 확인(회귀 점검: 이동·선회·사선·경전차 연속 사격·비상 회피·독일/미국 능력·소련 이동 주사위).
+2. **P1 방/좌석:** Worker + Room, 방 생성·코드 입장·대기실·좌석·상대 입장/퇴장 알림. `wrangler dev`로 로컬 확인.
+3. **P2 편성/시작:** `SET_FORMATION`·`READY`·검증·`MATCH_START`(양쪽 편성 동시 공개). 온라인 편성 화면(좌석 고정, 준비 완료 버튼).
+4. **P3 기본 전투:** 이동·선회·사격·주사위·턴 종료·승패. `playEvents` 연결, 상대 턴 입력 잠금.
+5. **P4 특수 규칙:** 독일 버프, 미국 수리, 경전차 묶음·비상 회피·비상 선회, 소련 이동 주사위·재시도 안내.
+6. **P5 안정화:** 재접속·유예 시간 기권, 재경기, 방 자동 삭제, 속도 제한, `VERSION_MISMATCH`.
+7. **P6 배포:** Cloudflare 배포 후 실제 휴대폰 2대로 테스트, 무료 한도 사용량 확인.
+
+### L. 테스트 방법
+* `bot_client.js`로 두 클라이언트가 임의의 합법 행동을 수천 번 수행해 서버 예외·상태 불일치(HP 음수, 겹친 칸 등)가 없는지 확인. 시드 고정 난수로 같은 시나리오 재현.
+* 불법 요청(남의 턴, 사선 막힌 사격, 기동 초과 경로, 포인트 부족, 한도 초과 편성)이 모두 `ERROR`로 거절되는지 확인.
+* 재접속(새로고침·네트워크 끊김) 후 상태가 이전과 동일한지, 유예 시간 초과 시 기권 처리되는지 확인.
+
+### M. 확정이 필요한 항목 (기본값 제안)
+1. 방장 = 1P(선공) 고정 → 기본값. 선공 무작위는 후속.
+0. 방 코드 = 숫자 6자리 → **확정**.
+2. 닉네임 없이 `1P`/`2P` 표기 → 기본값.
+3. 끊김 유예 120초 → 기본값.
+4. 2P 화면 180° 회전 → **v1에 포함(확정)**, B-1절 참조.
+5. 턴 제한 시간 → v1 제외.
 
 ## 6. 버전별 작업 이력 (v0.1 ~ v2.0)
 
@@ -463,3 +614,12 @@
 * `SYNERGY_LIST`, `calculateSynergies()` 삭제. `updateDeploySummary()`·`initBattle()`에서 시너지 계산·보너스 적용 제거(`hp = st.hp`, `mov = st.mov`, `pen = st.pen`). 지휘전차 HP 보너스도 없어짐.
 * 밸런스 영향: 중전차 3대 HP+1, 중형 3대 기동+1, 구축 2대 관통+1, 5대 이상 지휘전차 HP+2가 모두 사라짐 → 플레이 테스트 필요.
 * 파일을 v28로 올림(`armor_chess_1946-v28.html`, `armor_chess_1946_dev_notes-v28.md`). v27 이하 파일은 이전 버전으로 그대로 보존.
+* **온라인 대전 설계 기록(코드 변경 없음):** 방 코드 입장 방식의 구조·화면 흐름·프로토콜·서버 상태 머신·구현 단계를 5-1절에 정리(Cloudflare Workers + Durable Objects, 서버 권위 주사위, 규칙 모듈 분리 선행). 방 코드는 숫자 6자리, 2P는 화면을 180° 돌려 1P와 같은 모양으로 표시(B-1절).
+* **온라인 서버 P1~P2 구현(`online/` 폴더, 압축 `online_server_v28.zip`):** 방 생성(숫자 6자리)·입장·좌석·편성 검증·준비 완료·전투 시작(`MATCH_START`)·끊김 유예 120초·재접속·기권·방 자동 삭제. 로컬(`wrangler dev`)에서 `tools/bot_client.js` 통합 테스트 24항목 통과. **미구현:** 클라이언트(HTML)의 로비·대기실·온라인 편성 화면, 전투 진행 규칙(이동·선회·사격·주사위·능력·소련 규칙, P3~P4), 2P 화면 회전. 진행 순서는 설계(K절)와 달리 **서버 쪽 `rules.js`를 먼저 독립 작성**하고, HTML과의 규칙 통합(P0)은 뒤로 미뤘다(기존 HTML 동작에 영향 없음).
+* **배포 구조 확정:** 게임 HTML은 GitHub Pages(`github.io`), 서버는 Cloudflare Worker(`workers.dev`)로 **주소가 분리**된다. 서버는 `ALLOWED_ORIGINS`(wrangler.toml)에 등록된 출처만 방 생성·웹소켓 입장을 허용하고 CORS 응답을 준다(통합 테스트 `0) 출처 제한` 추가). 클라이언트에는 서버 주소 상수(`ONLINE_SERVER_URL`)를 두어 `https`/`wss`로 접속한다.
+* **모바일 중심 대전 고려(클라이언트 구현 시 반영):** 화면 꺼짐·앱 전환으로 웹소켓이 끊기기 쉬우므로 ① `visibilitychange`/`online` 이벤트에서 자동 재접속(`JOIN` + 저장된 토큰) ② 전투 중 화면 꺼짐 방지(Screen Wake Lock API, 지원 시) ③ `끊김/재접속 중…` 표시 ④ 터치 입력 기준 UI. 유예 120초는 모바일 기준으로 시작하고 테스트 후 조정.
+* **온라인 클라이언트 1단계(HTML 반영):** 인트로 `온라인 전투` → 로비(`#screen-online-lobby`: 방 만들기 / 6자리 코드 입력·입장) → 대기실(`#screen-online-room`) → 편성 화면(온라인 모드: 1P/2P 탭 숨김·내 좌석 고정, 상단 `#onlineDeckBar`에 방 코드·상대 상태, 버튼 `준비 완료`/`준비 취소`, 준비 중 편성 잠금) → 양쪽 준비 시 `MATCH_START`로 상대 편성 공개. 코드는 `online` 상태 객체와 `onlineEnter/onlineConnect/onlineHandle/onlineApplyRoom/onlineReadyToggle` 등(스크립트의 `[v28] 온라인 대전` 구획). `applyDeckToBattle()`은 온라인 모드일 때 `onlineReadyToggle()`로 분기. 서버 주소는 상수 `ONLINE_SERVER_URL`(**아직 `YOUR-SUBDOMAIN` 자리표시자** — 배포 후 실제 workers.dev 주소로 교체 필요) 또는 주소창 `?server=https://...`로 지정. 신원 토큰은 `localStorage('armorChess1946.online.token')`. 연결이 끊기면 자동 재접속(1~5초 간격, 최대 60회), 앱으로 돌아올 때(`visibilitychange`) 즉시 재접속. 서버(wrangler dev)와 가상 브라우저 2개로 방 생성→입장→편성→준비→전투 시작 알림→퇴장 흐름 스모크 테스트 통과.
+* **미구현(다음 단계):** 온라인 전투 진행(이동·선회·사격·주사위·능력·소련 규칙), 2P 화면 180° 회전(현재 2P 편성 미리보기는 일반 방향), 전투 중 화면 꺼짐 방지(Wake Lock), 상대 이탈/기권 시 결과 화면·재경기. 현재는 `MATCH_START` 후 안내 모달에서 멈춘다.
+* **화면 구성 변경(인트로·편성 화면):** 인트로는 `게임 시작` 버튼 하나만 남기고 곧바로 편성 화면(`#screen-deck`)으로 이동한다. 편성 화면 맨 위(1P/2P 탭 박스 위)에 좌 `연습 모드` / 우 `온라인 대전` 버튼 행(`.deck-top-row`)을 두고, 기존 `N P 출전 전차 편성 (n / m대)` 제목과 `전투 시작` 버튼은 제거했다(`deckOwnerLabel`/`deckCount`/`deckMax` 갱신 코드는 요소가 없어도 오류가 나지 않도록 null 방어 처리). `연습 모드`는 기존 `applyDeckToBattle()`(1P·2P 양쪽 편성 확인 후 전투 시작)을 그대로 호출한다.
+* **온라인 참가 방식 변경(이전 "온라인 전용 편성·준비 완료 버튼" 방식 폐기):** `온라인 대전`(`openOnlineFromDeck`)은 **지금 화면에 보이는 편성(1P/2P 어느 쪽이든)** 을 참가 편성(`onlinePendingDeck`)으로 가져가 로비로 이동한다(편성이 비었거나 지휘전차가 없으면 안내 후 중단). 방 만들기/코드 입장으로 좌석(방장=1P, 참가자=2P)이 정해지고 두 명이 모이면 **편성을 자동 전송하고 자동 준비 완료**하여 곧바로 `MATCH_START`가 온다(별도 온라인 편성 화면·준비 버튼 없음). 편성한 쪽과 좌석이 다르면 배치를 **180° 회전**(`r→9-r, c→9-c`)해 변환한다(`onlineFormationFor`) — 내 진영에서 본 모양이 그대로 유지되며, 이후 구현할 2P 화면 180° 회전과 일치한다. 로비 `뒤로`는 편성 화면으로, 대기실 `방 나가기`는 로비로 돌아간다. 편성 전송 중 서버가 `BAD_FORMATION`을 돌려주면 방을 나가고 로비에 오류 문구를 표시한다.
+* 위 흐름을 서버(wrangler dev)와 가상 브라우저 3개로 스모크 테스트(인트로 버튼 1개, 상단 버튼 위치/순서, 연습 모드 전투 진입, 2P 편성→1P 좌석 / 1P 편성→2P 좌석 변환 좌표, 상대 편성 공개, 나가기·뒤로) 통과.

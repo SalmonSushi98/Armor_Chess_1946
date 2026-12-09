@@ -1610,6 +1610,21 @@
     .stat-rows div { font-size: 0.78rem; }
     .stats-list { gap: 8px; }
   }
+
+  /* [v28] 온라인 로비/대기실/편성 바 */
+  .online-input {
+    width: 100%; box-sizing: border-box; height: 52px; margin: 8px 0;
+    background: #11140f; color: var(--text-main, #e8e4d4); border: 1px solid var(--accent-gold);
+    border-radius: 6px; font-size: 1.6rem; letter-spacing: 0.4em; text-align: center;
+  }
+  .online-msg { min-height: 1.3em; font-size: 0.82rem; color: #e3cfa0; margin: 6px 0 2px; }
+  .online-code-big { font-size: 2.6rem; letter-spacing: 0.3em; text-align: center; color: var(--accent-gold); margin: 10px 0; font-weight: 700; }
+  .online-row { display: flex; gap: 8px; margin-top: 8px; }
+  .online-row .ctrl-btn { flex: 1; height: 44px; }
+  .online-seat-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px dashed #3a4034; font-size: 0.9rem; }
+  /* [v28] 편성 화면 상단 [연습 모드] [온라인 대전] 버튼 행 */
+  .deck-top-row { display: flex; gap: 10px; margin-bottom: 12px; }
+  .deck-top-row .ctrl-btn { flex: 1; height: 52px; font-size: 1rem; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -1704,8 +1719,7 @@
   </picture>
   <div class="intro-fallback-title">1946: 기갑 체스</div>
   <div class="intro-btn-group">
-    <button class="intro-start-btn" onclick="startGameFromIntro()">연습 모드</button>
-    <button class="intro-start-btn" onclick="openOnlineNotice()">온라인 전투</button>
+    <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
   </div>
   <div class="intro-version">v2.8</div>
 </section>
@@ -1715,15 +1729,46 @@
   <!-- ========================================================================
        화면 1: 진형·편성 화면
        ======================================================================== -->
+  <!-- [v28] 온라인 로비 / 대기실 -->
+  <section id="screen-online-lobby" class="screen">
+    <div class="panel">
+      <div class="panel-header"><span class="panel-title">🌐 온라인 전투</span></div>
+      <p id="onlineDeckSummary" style="font-size:0.8rem; color:#e3cfa0; margin:0 0 12px;"></p>
+      <button class="ctrl-btn primary" style="width:100%; height:48px;" onclick="onlineCreateRoom()">방 만들기</button>
+      <p style="font-size:0.78rem; color:var(--text-muted); margin:16px 0 0;">친구가 만든 방에 들어가려면 방 코드 6자리를 입력하세요.</p>
+      <input id="onlineCodeInput" class="online-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="off"
+             oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+      <button class="ctrl-btn primary" style="width:100%; height:48px;" onclick="onlineJoinRoom()">입장</button>
+      <div id="onlineLobbyMsg" class="online-msg"></div>
+      <button class="ctrl-btn" style="width:100%; height:40px; margin-top:8px;" onclick="onlineBackToDeck()">뒤로</button>
+    </div>
+  </section>
+
+  <section id="screen-online-room" class="screen">
+    <div class="panel">
+      <div class="panel-header"><span class="panel-title">🌐 대기실</span></div>
+      <div style="text-align:center; font-size:0.78rem; color:var(--text-muted);">방 코드</div>
+      <div id="onlineRoomCode" class="online-code-big">------</div>
+      <div class="online-seat-line"><span>1P (방장)</span><span id="onlineSeat1">-</span></div>
+      <div class="online-seat-line"><span>2P</span><span id="onlineSeat2">-</span></div>
+      <div class="online-seat-line"><span>내 편성</span><span id="onlineRoomDeck">-</span></div>
+      <p id="onlineRoomHint" style="font-size:0.8rem; color:#e3cfa0; margin:12px 0 0;"></p>
+      <div class="online-row">
+        <button class="ctrl-btn" onclick="onlineCopyCode()">코드 복사</button>
+        <button class="ctrl-btn" onclick="onlineLeaveRoom()">방 나가기</button>
+      </div>
+    </div>
+  </section>
+
   <section id="screen-deck" class="screen">
+    <div class="deck-top-row">
+      <button class="ctrl-btn primary" onclick="applyDeckToBattle()">연습 모드</button>
+      <button class="ctrl-btn primary" onclick="openOnlineFromDeck()">온라인 대전</button>
+    </div>
     <div class="panel">
       <div class="player-tab-row">
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
-      </div>
-      <div class="panel-header">
-        <span class="panel-title"><span id="deckOwnerLabel">1P</span> 출전 전차 편성 (<span id="deckCount">0</span> / <span id="deckMax">7</span>대)</span>
-        <button class="ctrl-btn primary" style="padding:6px 14px; height:32px; font-size:0.78rem;" onclick="applyDeckToBattle()">전투 시작</button>
       </div>
       <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
         전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
@@ -2411,9 +2456,256 @@ function startGameFromIntro() {
   renderDeployBoard();
 }
 
-/* [v23] 인트로: 온라인 전투는 아직 미구현 안내 */
-function openOnlineNotice() {
-  showInfoModal('🌐 온라인 전투', '아직 구현되지 않은 기능입니다.');
+/* ============================================================================
+   [v28] 온라인 대전 (방 코드 입장) — 편성 화면에서 [온라인 대전]을 누르면 현재 화면의 편성으로 참가한다.
+   흐름: 편성 화면 → 로비(방 만들기/코드 입장) → 대기실 → 두 명이 모이면 편성 자동 전송·준비 완료 → 전투 시작(MATCH_START)
+   서버: online/ 폴더의 Cloudflare Worker. 서버 주소는 아래 상수 또는 주소창 ?server=https://... 로 지정.
+   ============================================================================ */
+const ONLINE_RULES_VERSION = 1;
+const ONLINE_SERVER_URL = 'https://armor-chess-1946.YOUR-SUBDOMAIN.workers.dev';
+const ONLINE_TOKEN_KEY = 'armorChess1946.online.token';
+
+let onlinePendingDeck = null;   // 편성 화면에서 가져온 참가 편성 { sourceSeat, nation, commanderIndex, units:[{tankId,r,c}] }
+let online = {
+  active: false, leaving: false, ws: null, code: null, seat: 0, room: null,
+  joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null
+};
+
+function onlineServerUrl() {
+  const q = new URLSearchParams(location.search).get('server');
+  const url = (q || ONLINE_SERVER_URL).replace(/\/+$/, '');
+  return url.includes('YOUR-SUBDOMAIN') ? '' : url;
+}
+function onlineToken() {
+  try {
+    let t = localStorage.getItem(ONLINE_TOKEN_KEY);
+    if (t && t.length >= 16) return t;
+    const b = new Uint8Array(16); crypto.getRandomValues(b);
+    t = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(ONLINE_TOKEN_KEY, t);
+    return t;
+  } catch (e) {
+    if (!onlineToken._mem) onlineToken._mem = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+    return onlineToken._mem;
+  }
+}
+function onlineMsg(text) { document.getElementById('onlineLobbyMsg').textContent = text || ''; }
+
+/* 편성 화면의 [온라인 대전]: 지금 화면에 보이는 편성(1P/2P 어느 쪽이든)을 참가 편성으로 가져간다 */
+function openOnlineFromDeck() {
+  commitCurrentDeck();
+  const p = playerState.editingPlayer;
+  const d = playerState.decks[p];
+  if (!d.deployedUnits.length) { showInfoModal('⚠️ 안내', `${p}P의 출전 전차를 1대 이상 배치해 주세요.`); return; }
+  const cmdIdx = d.deployedUnits.findIndex(u => u.uid === d.commanderUid);
+  if (cmdIdx < 0) { showInfoModal('👑 지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`); return; }
+  onlinePendingDeck = {
+    sourceSeat: p, nation: d.nation, commanderIndex: cmdIdx,
+    units: d.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c }))
+  };
+  const flag = { '독일': '🇩🇪', '미국': '🇺🇸', '소련': '🇷🇺' }[d.nation] || '';
+  document.getElementById('onlineDeckSummary').textContent =
+    `참가 편성: ${p}P 편성 화면 · ${flag} ${d.nation} ${d.deployedUnits.length}대`;
+  onlineMsg('');
+  showScreen('screen-online-lobby');
+}
+function onlineBackToDeck() { showScreen('screen-deck'); }
+
+/* 편성 화면의 배치를 내 좌석에 맞게 변환: 다른 쪽 편성이면 180° 회전(내 진영에서 본 모양 그대로) */
+function onlineFormationFor(seat) {
+  const f = onlinePendingDeck;
+  const flip = f.sourceSeat !== seat;
+  return {
+    nation: f.nation, commanderIndex: f.commanderIndex,
+    units: f.units.map(u => ({ tankId: u.tankId, r: flip ? 9 - u.r : u.r, c: flip ? 9 - u.c : u.c }))
+  };
+}
+
+async function onlineCreateRoom() {
+  const base = onlineServerUrl();
+  if (!base) { onlineMsg('서버 주소가 설정되지 않았습니다.'); return; }
+  onlineMsg('방을 만드는 중...');
+  try {
+    const res = await fetch(base + '/api/rooms', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: onlineToken() })
+    });
+    if (res.status === 429) { onlineMsg('잠시 후 다시 시도해 주세요.'); return; }
+    if (!res.ok) { onlineMsg('방을 만들 수 없습니다. 잠시 후 다시 시도해 주세요.'); return; }
+    const data = await res.json();
+    onlineMsg('');
+    onlineEnter(data.code);
+  } catch (e) {
+    onlineMsg('서버에 연결할 수 없습니다.');
+  }
+}
+
+function onlineJoinRoom() {
+  const code = document.getElementById('onlineCodeInput').value.trim();
+  if (!/^\d{6}$/.test(code)) { onlineMsg('방 코드 6자리를 입력해 주세요.'); return; }
+  if (!onlineServerUrl()) { onlineMsg('서버 주소가 설정되지 않았습니다.'); return; }
+  onlineMsg('입장하는 중...');
+  onlineEnter(code);
+}
+
+function onlineEnter(code) {
+  online = { active: true, leaving: false, ws: null, code, seat: 0, room: null,
+             joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null };
+  onlineConnect();
+}
+
+function onlineConnect() {
+  if (!online.active || online.leaving) return;
+  const base = onlineServerUrl();
+  let ws;
+  try { ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws/' + online.code); }
+  catch (e) { onlineFail('서버에 연결할 수 없습니다.'); return; }
+  online.ws = ws;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ t: 'JOIN', token: onlineToken(), rulesVersion: ONLINE_RULES_VERSION }));
+  };
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onlineHandle(m); };
+  ws.onclose = () => {
+    if (ws !== online.ws || !online.active || online.leaving) return;
+    online.tries++;
+    if (!online.joined && online.tries >= 3) { onlineFail('서버에 연결할 수 없습니다.'); return; }
+    if (online.tries > 60) { onlineFail('연결이 끊겼습니다.'); return; }
+    onlineHint('🔄 재접속 중...');
+    clearTimeout(online.reconnectTimer);
+    online.reconnectTimer = setTimeout(onlineConnect, Math.min(1000 * online.tries, 5000));
+  };
+}
+
+/* 폰 화면이 꺼졌다 켜지거나 앱 전환 후 돌아오면 즉시 재접속 */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !online.active || online.leaving) return;
+  if (!online.ws || online.ws.readyState > 1) { clearTimeout(online.reconnectTimer); onlineConnect(); }
+});
+
+function onlineHint(t) {
+  const hint = document.getElementById('onlineRoomHint');
+  if (hint) hint.textContent = t;
+}
+
+function onlineFail(message) {
+  onlineCleanup();
+  showScreen('screen-online-lobby');
+  onlineMsg(message);
+}
+
+function onlineCleanup() {
+  clearTimeout(online.reconnectTimer);
+  online.active = false; online.leaving = true;
+  if (online.ws) { try { online.ws.close(); } catch (e) { /* ignore */ } }
+  online.ws = null; online.joined = false; online.submitted = false;
+}
+
+function onlineLeaveRoom() {
+  if (online.ws && online.ws.readyState === 1) { try { online.ws.send(JSON.stringify({ t: 'LEAVE' })); } catch (e) { /* ignore */ } }
+  onlineCleanup();
+  showScreen('screen-online-lobby');
+  onlineMsg('');
+}
+
+function onlineCopyCode() {
+  const code = online.code || '';
+  const done = () => showInfoModal('📋 복사됨', `방 코드 <strong>${code}</strong>를 복사했습니다.`);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, () => showInfoModal('방 코드', `<strong>${code}</strong>`));
+  else showInfoModal('방 코드', `<strong>${code}</strong>`);
+}
+
+const ONLINE_ERRORS = {
+  ROOM_NOT_FOUND: '방을 찾을 수 없습니다. 코드를 다시 확인해 주세요.',
+  VERSION_MISMATCH: '게임이 업데이트되었습니다. 페이지를 새로고침해 주세요.',
+  RATE_LIMITED: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'
+};
+
+function onlineHandle(m) {
+  switch (m.t) {
+    case 'JOINED':
+      online.joined = true; online.tries = 0; online.seat = m.seat; online.room = m.room;
+      onlineMsg('');
+      onlineApplyRoom();
+      break;
+    case 'ROOM_UPDATE':
+      online.room = m.room;
+      onlineApplyRoom();
+      break;
+    case 'OPPONENT_LEFT':
+      online.submitted = false;
+      showInfoModal('🌐 안내', '상대가 방을 나갔습니다.');
+      break;
+    case 'OPPONENT_DISCONNECTED':
+      onlineHint('⚠️ 상대 연결 끊김 (최대 2분 대기)');
+      break;
+    case 'OPPONENT_RECONNECTED':
+      if (online.room) onlineApplyRoom();
+      break;
+    case 'MATCH_START': {
+      online.matchUnits = m.units;
+      const opp = {};
+      m.units.filter(u => u.owner !== online.seat).forEach(u => { opp[u.name] = (opp[u.name] || 0) + 1; });
+      const list = Object.entries(opp).map(([n, c]) => `${n} ×${c}`).join(', ');
+      onlineHint('⚔️ 전투가 시작되었습니다.');
+      showInfoModal('⚔️ 전투 준비 완료',
+        `양쪽 준비가 끝나 편성이 공개되었습니다.<br><span style="font-size:0.8rem;">상대 편성: ${list}</span><br>` +
+        `<span style="font-size:0.76rem; color:var(--text-muted);">※ 온라인 전투 진행(이동·사격)은 다음 업데이트에서 지원됩니다.</span>`);
+      break;
+    }
+    case 'GAME_OVER':
+      showInfoModal('🏁 게임 종료', m.result.winner === online.seat ? '승리했습니다!' : '패배했습니다.');
+      break;
+    case 'ROOM_CLOSED':
+      onlineFail(m.reason === 'expired' ? '방이 만료되었습니다.' : '방이 닫혔습니다.');
+      break;
+    case 'ERROR':
+      if (m.code === 'BAD_FORMATION') {
+        onlineLeaveRoom();
+        onlineMsg('편성 오류: ' + (m.message || '편성을 확인해 주세요.'));
+      } else if (m.code in ONLINE_ERRORS) {
+        onlineFail(ONLINE_ERRORS[m.code]);
+      }
+      break;
+  }
+}
+
+/* 서버 방 상태에 맞춰 대기실 갱신 + 두 명이 모이면 내 편성을 자동 전송 */
+function onlineApplyRoom() {
+  const room = online.room;
+  if (!room) return;
+  const me = online.seat;
+  const myReady = !!(room.seats[me] && room.seats[me].ready);
+
+  if (!document.getElementById('screen-online-room').classList.contains('active')) showScreen('screen-online-room');
+  document.getElementById('onlineRoomCode').textContent = online.code;
+  const label = (s, n) => {
+    if (!s || !s.occupied) return n === 2 ? '상대를 기다리는 중...' : '-';
+    const who = n === me ? ' (나)' : '';
+    if (!s.connected) return '연결 끊김' + who;
+    if (s.ready) return '준비 완료' + who;
+    return (room.status === 'LOBBY' ? '접속 중' : '편성 확인 중') + who;
+  };
+  document.getElementById('onlineSeat1').textContent = label(room.seats[1], 1);
+  document.getElementById('onlineSeat2').textContent = label(room.seats[2], 2);
+  const f = onlinePendingDeck;
+  if (f) {
+    const flag = { '독일': '🇩🇪', '미국': '🇺🇸', '소련': '🇷🇺' }[f.nation] || '';
+    document.getElementById('onlineRoomDeck').textContent = `${flag} ${f.nation} ${f.units.length}대`;
+  }
+
+  if (room.status === 'LOBBY') {
+    online.submitted = false;
+    onlineHint(me === 1 ? '이 코드를 친구에게 알려 주세요. 친구가 입장하면 자동으로 준비됩니다.' : '방장이 입장하기를 기다리는 중...');
+  } else if (room.status === 'FORMATION') {
+    if (!myReady && !online.submitted && onlinePendingDeck) {
+      online.submitted = true;
+      online.ws.send(JSON.stringify({ t: 'SET_FORMATION', formation: onlineFormationFor(me) }));
+      online.ws.send(JSON.stringify({ t: 'READY', ready: true }));
+    }
+    onlineHint(myReady ? '준비 완료! 상대를 기다리는 중...' : '편성을 전송하는 중...');
+  } else if (room.status === 'BATTLE') {
+    onlineHint('⚔️ 전투가 시작되었습니다.');
+  }
 }
 
 function openAbortModal() {
@@ -2503,7 +2795,7 @@ function updateDeployOwnerUI() {
   const p = playerState.editingPlayer;
   document.getElementById('tabP1').classList.toggle('active', p === 1);
   document.getElementById('tabP2').classList.toggle('active', p === 2);
-  document.getElementById('deckOwnerLabel').textContent = p + 'P';
+  const deckOwnerEl = document.getElementById('deckOwnerLabel'); if (deckOwnerEl) deckOwnerEl.textContent = p + 'P';
   document.getElementById('garageOwnerLabel').textContent = p + 'P';
   document.querySelectorAll('.formation-tab').forEach(t =>
     t.classList.toggle('active', Number(t.dataset.f) === playerState.formationIdx[p]));
@@ -2628,8 +2920,8 @@ function clearAllDeployments() {
 }
 
 function updateDeploySummary() {
-  document.getElementById('deckCount').textContent = playerState.deployedUnits.length;
-  document.getElementById('deckMax').textContent = nationMaxUnits(playerState.nation);
+  const dcEl = document.getElementById('deckCount'); if (dcEl) dcEl.textContent = playerState.deployedUnits.length;
+  const dmEl = document.getElementById('deckMax'); if (dmEl) dmEl.textContent = nationMaxUnits(playerState.nation);
   const cmdDep = playerState.deployedUnits.find(u => u.uid === playerState.commanderUid);
   const cmdTpl = cmdDep ? TANK_DB.find(t => t.id === cmdDep.tankId) : null;
   const activeNation = cmdTpl ? cmdTpl.nation : null;   // [v25] 한 덱은 한 국가라 지휘전차 국가 = 선택 국가
