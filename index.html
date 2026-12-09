@@ -1937,7 +1937,11 @@ const TANK_DB = [
 
 /* [v27] 국가룰: 지휘전차 능력과 별개로 국가 자체에 붙는 규칙 (현재는 소련만) */
 const NATION_RULE_INFO = {
-  '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음'
+  '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음' +
+    '<br>• 대신 전차를 이동할 때마다 주사위를 굴림: 4 이상이면 패널티 없이 이동(기동 포인트만 소모), 3 이하이면 내구도 1과 기동 포인트를 소모하고 이동할 수 있음(선택)' +
+    '<br>• 같은 전차가 다시 이동하면 주사위를 다시 굴림' +
+    '<br>• 아군 진영 방향(1P는 아래, 2P는 위)으로 가는 칸이 경로에 하나라도 포함되면 주사위 없이 기동 포인트만 소모' +
+    '<br>• 차체 선회에는 주사위 없음'
 };
 
 const COMMANDER_ABILITY_INFO = {
@@ -2930,6 +2934,7 @@ function startPlayerTurn(player) {
     u.attacksUsedThisTurn = 0;
     u.evadedThisTurn = false;
     u.lastTargetId = null;
+    u.sovFailed = false;   // [v28]
   });
 
   addLog(`--- TURN ${battle.turn} (${player}P ${myTurnNo}번째 턴) 개시 ---`);
@@ -3440,7 +3445,151 @@ function forfeitBurstRemainder(unit) {
   if (k % B !== 0) unit.attacksUsedThisTurn = Math.ceil(k / B) * B;
 }
 
+/* [v28] 소련 국가룰: 아군 진영 방향(1P 아래=행 증가, 2P 위=행 감소)으로 가는 구간이 경로에 있는지 */
+function pathHasHomewardStep(unit, path) {
+  for (let i = 1; i < path.length; i++) {
+    const dr = path[i].r - path[i - 1].r;
+    if (unit.owner === 1 && dr > 0) return true;
+    if (unit.owner === 2 && dr < 0) return true;
+  }
+  return false;
+}
+
+/* 이동 진입점: 소련 전차의 일반 이동(아군 진영 방향 구간 없음)은 먼저 이동 주사위를 굴린다 */
 function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
+  const path = pathOverride || getMovePath(unit, r, c);
+  if (!isEvasion && unit.nation === '소련' && !pathHasHomewardStep(unit, path)) {
+    if (unit.sovFailed) {   // 이번 턴 이미 3 이하가 나왔던 전차: 주사위 없이 내구도 -1 이동 여부를 다시 묻는다
+      openSovietRetryPrompt(unit, r, c, path);
+      return;
+    }
+    openSovietMoveDice(unit, r, c, path);
+    return;
+  }
+  executeMoveNow(unit, r, c, isEvasion, path, '');
+}
+
+/* [v28] 소련 이동 주사위 모달 */
+function openSovietMoveDice(unit, r, c, path) {
+  battle.pendingDice = { mode: 'SOV_MOVE', unit, r, c, path, rolling: false, rolled: false };
+  document.getElementById('diceModalTitle').textContent = '🇷🇺 이동 판정 (소련)';
+  document.getElementById('diceSubText').textContent =
+    `[${unit.name}]이(가) 이동하려 합니다. 주사위를 굴리세요!`;
+  document.getElementById('diceBox').textContent = '🎲';
+  document.getElementById('diceBox').classList.remove('rolling');
+  document.getElementById('diceCalcInfo').innerHTML =
+    `<strong>4 이상</strong>: 패널티 없이 이동 (기동 포인트 -${getMoveCost(unit)})<br>` +
+    `<strong>3 이하</strong>: 내구도 -1과 기동 포인트 -${getMoveCost(unit)}을 감수하고 이동 (선택)<br>` +
+    `<span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
+  document.getElementById('btnDiceSecondary').style.display = 'none';
+  const btn = document.getElementById('btnDiceAction');
+  btn.textContent = '🎲 이동 주사위 굴리기';
+  btn.disabled = false;
+  btn.onclick = rollBattleDice;
+  document.getElementById('diceModal').style.display = 'flex';
+}
+
+function rollSovietMoveDice(pd) {
+  pd.rolling = true;
+  const diceBox = document.getElementById('diceBox');
+  const btn = document.getElementById('btnDiceAction');
+  const sec = document.getElementById('btnDiceSecondary');
+  diceBox.classList.add('rolling');
+  btn.disabled = true;
+  btn.textContent = '주사위 굴리는 중...';
+
+  let ticks = 0;
+  const interval = setInterval(() => {
+    diceBox.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
+    ticks++;
+    if (ticks < 12) return;
+
+    clearInterval(interval);
+    diceBox.classList.remove('rolling');
+    pd.rolling = false;
+    pd.rolled = true;
+
+    const dv = Math.floor(Math.random() * 6) + 1;
+    diceBox.textContent = DICE_FACES[dv - 1];
+    const unit = pd.unit;
+    const closeModal = () => {
+      sec.style.display = 'none';
+      document.getElementById('diceModal').style.display = 'none';
+      battle.pendingDice = null;
+    };
+    btn.disabled = false;
+
+    if (dv >= 4) {
+      document.getElementById('diceCalcInfo').innerHTML =
+        `이동 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#7bc0f5;">✅ 패널티 없이 이동합니다. (기동 -${getMoveCost(unit)})</div>`;
+      btn.textContent = '이동하기';
+      btn.onclick = () => {
+        closeModal();
+        executeMoveNow(unit, pd.r, pd.c, false, pd.path, `🎲${dv} 패널티 없음, `);
+      };
+      return;
+    }
+
+    // 3 이하: 이번 턴 이 전차는 '주사위 실패' 상태가 된다 (후퇴 후 재전진해도 유지, 패널티 이동 후 해제)
+    unit.sovFailed = true;
+    document.getElementById('diceCalcInfo').innerHTML =
+      `이동 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#f5c97b;">⚠️ 내구도 -1과 기동 -${getMoveCost(unit)}을 감수하면 이동할 수 있습니다.</div>`;
+    showSovietPenaltyButtons(pd, dv);
+  }, 65);
+}
+
+/* 3 이하 결과(또는 재시도 안내)의 버튼 구성: 내구도 -1 하고 이동 / 이동 포기 */
+function showSovietPenaltyButtons(pd, dv) {
+  const unit = pd.unit;
+  const btn = document.getElementById('btnDiceAction');
+  const sec = document.getElementById('btnDiceSecondary');
+  const closeModal = () => {
+    sec.style.display = 'none';
+    document.getElementById('diceModal').style.display = 'none';
+    battle.pendingDice = null;
+  };
+  const canPay = unit.hp > 1;   // 내구도가 1이면 패널티 이동 불가
+  if (!canPay) {
+    document.getElementById('diceCalcInfo').innerHTML +=
+      `<div style="color:#f5887f; font-size:0.78rem; margin-top:4px;">내구도가 1이라 패널티 이동을 선택할 수 없습니다.</div>`;
+  }
+  btn.textContent = `내구도 -1 하고 이동 (HP ${unit.hp}→${unit.hp - 1})`;
+  btn.disabled = !canPay;
+  btn.onclick = () => {
+    closeModal();
+    unit.hp -= 1;
+    unit.sovFailed = false;   // 패널티를 치렀으므로 다음 이동은 다시 주사위를 굴린다
+    const st = battle.stats[unit.id];
+    if (st) st.dmgTaken++;
+    addLog(`🎲 ${battle.currentPlayer}P [${unit.name}] ${dv ? '이동 주사위 ' + dv + ' → ' : '이전 판정 실패 → '}내구도 -1 (HP ${unit.hp}/${unit.maxHp})`);
+    executeMoveNow(unit, pd.r, pd.c, false, pd.path, '내구도 -1, ');
+  };
+  sec.textContent = '이동 포기';
+  sec.style.display = 'block';
+  sec.onclick = () => {
+    closeModal();
+    addLog(`🎲 ${battle.currentPlayer}P [${unit.name}] 이동 포기 (소모 없음)`);
+    updateHud();
+    updateDetailPanel();
+    renderBoard();
+  };
+}
+
+/* 이번 턴 이미 주사위 실패(3 이하)한 소련 전차가 다시 전진하려 할 때: 주사위 없이 내구도 -1 이동 여부만 묻는다 */
+function openSovietRetryPrompt(unit, r, c, path) {
+  battle.pendingDice = { mode: 'SOV_MOVE', unit, r, c, path, rolling: false, rolled: true };
+  document.getElementById('diceModalTitle').textContent = '🇷🇺 이동 판정 (소련)';
+  document.getElementById('diceSubText').textContent =
+    `[${unit.name}]은(는) 이번 턴 이동 주사위가 실패한 상태입니다.`;
+  document.getElementById('diceBox').textContent = '🎲';
+  document.getElementById('diceBox').classList.remove('rolling');
+  document.getElementById('diceCalcInfo').innerHTML =
+    `<div class="dice-outcome" style="color:#f5c97b;">⚠️ 내구도 -1과 기동 -${getMoveCost(unit)}을 감수하고 다시 이동하시겠습니까?</div>`;
+  showSovietPenaltyButtons(battle.pendingDice, 0);
+  document.getElementById('diceModal').style.display = 'flex';
+}
+
+function executeMoveNow(unit, r, c, isEvasion = false, pathOverride = null, logNote = '') {
   const path = pathOverride || getMovePath(unit, r, c);   // [v23] 직접 그린 경로가 있으면 그대로 사용
   // [v22] 이동 방향에 맞춰 자동 선회: 최종 차체 방향 = 마지막 구간의 진행 방향
   const finalDir = path.length >= 2 ? stepDir(path[path.length - 2], path[path.length - 1]) : unit.hullDir;
@@ -3455,7 +3604,7 @@ function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
     const moveCost = getMoveCost(unit);
     const usedBonus = isBonusUnit(unit) && battle.remMove < moveCost;
     consumeMovePointForUnit(unit, moveCost);
-    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (차체:${DIR_LABEL[finalDir]} 자동 선회, ${usedBonus ? '보너스 이동' : '기동 -' + moveCost})`);
+    addLog(`${battle.currentPlayer}P [${unit.name}] → (${r+1}행, ${c+1}열) 이동 (${logNote}차체:${DIR_LABEL[finalDir]} 자동 선회, ${usedBonus ? '보너스 이동' : '기동 -' + moveCost})`);
   }
 
   // 이동 애니메이션 동안 모든 조작 잠금
@@ -3793,6 +3942,7 @@ function rollBattleDice() {
   const pd = battle.pendingDice;
   if (!pd || pd.rolling || pd.rolled) return;
   if (pd.mode === 'TD_DODGE') { rollTdDodgeDice(pd); return; }   // [v22]
+  if (pd.mode === 'SOV_MOVE') { rollSovietMoveDice(pd); return; }   // [v28]
 
   pd.rolling = true;
   const diceBox = document.getElementById('diceBox');
