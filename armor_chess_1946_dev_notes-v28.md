@@ -151,11 +151,11 @@
 
 ### 2.4-1 소련 국가룰: 이동 주사위 (v28 신규)
 * 소련 전차(`unit.nation === '소련'`)가 **일반 이동**을 할 때마다 이동 주사위(1d6)를 굴린다(`executeMove` → `openSovietMoveDice` → `rollSovietMoveDice`, `pendingDice.mode = 'SOV_MOVE'`). 경로 확정 후, 이동 시작 전에 굴린다.
-  * **4 이상:** 패널티 없이 이동(기동 포인트만 소모).
-  * **3 이하:** 내구도 -1과 기동 포인트를 소모하고 이동하거나(선택), `이동 포기`. 내구도가 1이면 패널티 이동 선택 불가(포기만 가능 — 이동으로 전차가 파괴되는 일은 없음). 내구도 감소는 통계 `dmgTaken`에 +1 기록.
+  * **3 이상:** 패널티 없이 이동(기동 포인트만 소모).
+  * **2 이하:** 내구도 -1과 기동 포인트를 소모하고 이동하거나(선택), `이동 포기`. 내구도가 1이면 패널티 이동 선택 불가(포기만 가능 — 이동으로 전차가 파괴되는 일은 없음). 내구도 감소는 통계 `dmgTaken`에 +1 기록.
   * 같은 전차가 같은 턴에 다시 이동하면 **매번 다시 굴린다**.
 * **주사위 면제:** ① 경로에 **아군 진영 방향 구간**이 하나라도 있으면(1P는 아래=행 증가, 2P는 위=행 감소, `pathHasHomewardStep`; 꺾어 이동해도 동일) 굴리지 않고 기동 포인트만 소모. ② **차체 선회**(기동 1)는 주사위 없음. ③ **경전차 비상 회피**(소련 BT-7 포함)는 일반 이동이 아니므로 주사위 없음(기획 확인 필요).
-* **주사위 실패 상태 (`unit.sovFailed`):** 3 이하가 나오면 그 전차는 이번 턴 '주사위 실패' 상태가 된다. `이동 포기`를 골라도 이 상태는 유지되어, **같은 전차가 다시 전진(주사위가 필요한 이동)하려 하면 주사위를 다시 굴리지 않고 `내구도 -1과 기동 포인트를 감수하고 이동하시겠습니까?` 안내**(`openSovietRetryPrompt`)가 뜬다(`이동 포기` 가능). **아군 진영 방향으로 후퇴한 뒤 다시 전진해도 동일**하게 안내가 뜬다(후퇴는 주사위 없이 가능하며 상태를 해제하지 않음). 내구도 -1 이동을 실제로 수행하면 상태가 해제되어 그다음 이동은 다시 주사위를 굴린다. 턴 시작 시 초기화. 버튼 구성은 `showSovietPenaltyButtons`.
+* **주사위 실패 상태 (`unit.sovFailed`):** 2 이하가 나오면 그 전차는 이번 턴 '주사위 실패' 상태가 된다. `이동 포기`를 골라도 이 상태는 유지되어, **같은 전차가 다시 전진(주사위가 필요한 이동)하려 하면 주사위를 다시 굴리지 않고 `내구도 -1과 기동 포인트를 감수하고 이동하시겠습니까?` 안내**(`openSovietRetryPrompt`)가 뜬다(`이동 포기` 가능). **아군 진영 방향으로 후퇴한 뒤 다시 전진해도 동일**하게 안내가 뜬다(후퇴는 주사위 없이 가능하며 상태를 해제하지 않음). 내구도 -1 이동을 실제로 수행하면 상태가 해제되어 그다음 이동은 다시 주사위를 굴린다. 턴 시작 시 초기화. 버튼 구성은 `showSovietPenaltyButtons`.
 * 구현: 기존 `executeMove` 본문은 `executeMoveNow(unit, r, c, isEvasion, path, logNote)`로 이름을 바꾸고, `executeMove`는 주사위 필요 여부를 판정하는 진입점이 되었다. 이동 로그에 `🎲N 패널티 없음` / `🎲N 내구도 -1` 표시.
 
 ### 2.5 국가별 지휘전차 특수능력 (턴 시작 시 자동 발동)
@@ -458,7 +458,7 @@
 * 파일을 v27로 올림(`armor_chess_1946-v28.html`, `armor_chess_1946_dev_notes-v28.md`). v26 이하 파일은 이전 버전으로 그대로 보존.
 
 **■ v2.8 — 시너지 시스템 삭제 (현재 버전)**
-* **소련 국가룰 추가:** 소련 전차는 이동할 때마다 1d6 판정(4 이상 무패널티 / 3 이하 내구도 -1 + 기동 소모 선택), 아군 진영 방향 경로·선회는 면제. 상세는 2.4-1. 국가룰 박스(`NATION_RULE_INFO['소련']`)에 문구 추가. 신규 함수 `pathHasHomewardStep`, `openSovietMoveDice`, `rollSovietMoveDice`, `executeMoveNow`, `openSovietRetryPrompt`, `showSovietPenaltyButtons`, 유닛 필드 `sovFailed`. 밸런스 미검증.
+* **소련 국가룰 추가:** 소련 전차는 이동할 때마다 1d6 판정(3 이상 무패널티 / 2 이하 내구도 -1 + 기동 소모 선택), 아군 진영 방향 경로·선회는 면제. 상세는 2.4-1. 국가룰 박스(`NATION_RULE_INFO['소련']`)에 문구 추가. 신규 함수 `pathHasHomewardStep`, `openSovietMoveDice`, `rollSovietMoveDice`, `executeMoveNow`, `openSovietRetryPrompt`, `showSovietPenaltyButtons`, 유닛 필드 `sovFailed`. 밸런스 미검증.
 * 편성 화면 `시너지 목록` 드롭다운(`#accSyn`, `#synergyList`)과 `.synergy-box` CSS 삭제.
 * `SYNERGY_LIST`, `calculateSynergies()` 삭제. `updateDeploySummary()`·`initBattle()`에서 시너지 계산·보너스 적용 제거(`hp = st.hp`, `mov = st.mov`, `pen = st.pen`). 지휘전차 HP 보너스도 없어짐.
 * 밸런스 영향: 중전차 3대 HP+1, 중형 3대 기동+1, 구축 2대 관통+1, 5대 이상 지휘전차 HP+2가 모두 사라짐 → 플레이 테스트 필요.

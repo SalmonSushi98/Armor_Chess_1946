@@ -1938,7 +1938,7 @@ const TANK_DB = [
 /* [v27] 국가룰: 지휘전차 능력과 별개로 국가 자체에 붙는 규칙 (현재는 소련만) */
 const NATION_RULE_INFO = {
   '소련': '🇷🇺 [소련] 시작할 때 더 많은 전차(최대 10대)를 배치할 수 있음' +
-    '<br>• 대신 전차를 이동할 때마다 주사위를 굴림: 4 이상이면 패널티 없이 이동(기동 포인트만 소모), 3 이하이면 내구도 1과 기동 포인트를 소모하고 이동할 수 있음(선택)' +
+    '<br>• 대신 전차를 이동할 때마다 주사위를 굴림: 3 이상이면 패널티 없이 이동(기동 포인트만 소모), 2 이하이면 내구도 1과 기동 포인트를 소모하고 이동할 수 있음(선택)' +
     '<br>• 같은 전차가 다시 이동하면 주사위를 다시 굴림' +
     '<br>• 아군 진영 방향(1P는 아래, 2P는 위)으로 가는 칸이 경로에 하나라도 포함되면 주사위 없이 기동 포인트만 소모' +
     '<br>• 차체 선회에는 주사위 없음'
@@ -3459,7 +3459,7 @@ function pathHasHomewardStep(unit, path) {
 function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
   const path = pathOverride || getMovePath(unit, r, c);
   if (!isEvasion && unit.nation === '소련' && !pathHasHomewardStep(unit, path)) {
-    if (unit.sovFailed) {   // 이번 턴 이미 3 이하가 나왔던 전차: 주사위 없이 내구도 -1 이동 여부를 다시 묻는다
+    if (unit.sovFailed) {   // 이번 턴 이미 2 이하가 나왔던 전차: 주사위 없이 내구도 -1 이동 여부를 다시 묻는다
       openSovietRetryPrompt(unit, r, c, path);
       return;
     }
@@ -3478,8 +3478,8 @@ function openSovietMoveDice(unit, r, c, path) {
   document.getElementById('diceBox').textContent = '🎲';
   document.getElementById('diceBox').classList.remove('rolling');
   document.getElementById('diceCalcInfo').innerHTML =
-    `<strong>4 이상</strong>: 패널티 없이 이동 (기동 포인트 -${getMoveCost(unit)})<br>` +
-    `<strong>3 이하</strong>: 내구도 -1과 기동 포인트 -${getMoveCost(unit)}을 감수하고 이동 (선택)<br>` +
+    `<strong>3 이상</strong>: 패널티 없이 이동 (기동 포인트 -${getMoveCost(unit)})<br>` +
+    `<strong>2 이하</strong>: 내구도 -1과 기동 포인트 -${getMoveCost(unit)}을 감수하고 이동 (선택)<br>` +
     `<span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
   document.getElementById('btnDiceSecondary').style.display = 'none';
   const btn = document.getElementById('btnDiceAction');
@@ -3519,7 +3519,7 @@ function rollSovietMoveDice(pd) {
     };
     btn.disabled = false;
 
-    if (dv >= 4) {
+    if (dv >= 3) {
       document.getElementById('diceCalcInfo').innerHTML =
         `이동 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#7bc0f5;">✅ 패널티 없이 이동합니다. (기동 -${getMoveCost(unit)})</div>`;
       btn.textContent = '이동하기';
@@ -3530,7 +3530,7 @@ function rollSovietMoveDice(pd) {
       return;
     }
 
-    // 3 이하: 이번 턴 이 전차는 '주사위 실패' 상태가 된다 (후퇴 후 재전진해도 유지, 패널티 이동 후 해제)
+    // 2 이하: 이번 턴 이 전차는 '주사위 실패' 상태가 된다 (후퇴 후 재전진해도 유지, 패널티 이동 후 해제)
     unit.sovFailed = true;
     document.getElementById('diceCalcInfo').innerHTML =
       `이동 주사위: <strong>${dv}</strong><div class="dice-outcome" style="color:#f5c97b;">⚠️ 내구도 -1과 기동 -${getMoveCost(unit)}을 감수하면 이동할 수 있습니다.</div>`;
@@ -3538,7 +3538,7 @@ function rollSovietMoveDice(pd) {
   }, 65);
 }
 
-/* 3 이하 결과(또는 재시도 안내)의 버튼 구성: 내구도 -1 하고 이동 / 이동 포기 */
+/* 2 이하 결과(또는 재시도 안내)의 버튼 구성: 내구도 -1 하고 이동 / 이동 포기 */
 function showSovietPenaltyButtons(pd, dv) {
   const unit = pd.unit;
   const btn = document.getElementById('btnDiceAction');
@@ -3575,7 +3575,7 @@ function showSovietPenaltyButtons(pd, dv) {
   };
 }
 
-/* 이번 턴 이미 주사위 실패(3 이하)한 소련 전차가 다시 전진하려 할 때: 주사위 없이 내구도 -1 이동 여부만 묻는다 */
+/* 이번 턴 이미 주사위 실패(2 이하)한 소련 전차가 다시 전진하려 할 때: 주사위 없이 내구도 -1 이동 여부만 묻는다 */
 function openSovietRetryPrompt(unit, r, c, path) {
   battle.pendingDice = { mode: 'SOV_MOVE', unit, r, c, path, rolling: false, rolled: true };
   document.getElementById('diceModalTitle').textContent = '🇷🇺 이동 판정 (소련)';
