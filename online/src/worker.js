@@ -54,6 +54,11 @@ export default {
         'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
     }
 
+    // 배포 확인용: 브라우저 주소창에 /api/health 를 열면 이 JSON이 보여야 최신 Worker가 동작 중이다
+    if (url.pathname === '/api/health') {
+      return json({ ok: true, version: 'v28.3', allowedOrigins: String(env.ALLOWED_ORIGINS || ''), hasRoomBinding: !!env.ROOM }, 200, corsHeaders(request));
+    }
+
     // 방 만들기: POST /api/rooms { token }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       if (!originAllowed(request, env)) return json({ error: 'FORBIDDEN_ORIGIN' }, 403);
@@ -86,6 +91,10 @@ export default {
       if (limited('join:' + ip, 20, 60_000)) return new Response('rate limited', { status: 429 });
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
       return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(request);
+    }
+
+    if (url.pathname.startsWith('/api/')) {
+      return json({ error: 'NOT_FOUND', method: request.method, path: url.pathname }, 404, corsHeaders(request));
     }
 
     return env.ASSETS.fetch(request);
