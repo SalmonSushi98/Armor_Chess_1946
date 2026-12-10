@@ -63,12 +63,18 @@ export default {
       try { body = await request.json(); } catch { /* ignore */ }
       const token = body && body.token;
       if (typeof token !== 'string' || token.length < 16 || token.length > 64) return json({ error: 'BAD_REQUEST' }, 400, cors);
-      for (let i = 0; i < 8; i++) {
-        const code = newCode();
-        const res = await env.ROOM.getByName(code).fetch('https://room/create', {
-          method: 'POST', body: JSON.stringify({ code, token })
-        });
-        if (res.ok) return json({ code }, 200, cors);
+      try {
+        for (let i = 0; i < 8; i++) {
+          const code = newCode();
+          const stub = env.ROOM.get(env.ROOM.idFromName(code));
+          const res = await stub.fetch('https://room/create', {
+            method: 'POST', body: JSON.stringify({ code, token })
+          });
+          if (res.ok) return json({ code }, 200, cors);
+        }
+      } catch (e) {
+        // 방 서버(Durable Object) 오류: 원인을 응답에 담아 클라이언트가 볼 수 있게 한다
+        return json({ error: 'ROOM_ERROR', detail: String((e && e.message) || e).slice(0, 200) }, 500, cors);
       }
       return json({ error: 'UNAVAILABLE' }, 503, cors);
     }
@@ -79,7 +85,7 @@ export default {
       if (!originAllowed(request, env)) return new Response('forbidden', { status: 403 });
       if (limited('join:' + ip, 20, 60_000)) return new Response('rate limited', { status: 429 });
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-      return env.ROOM.getByName(m[1]).fetch(request);
+      return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(request);
     }
 
     return env.ASSETS.fetch(request);
