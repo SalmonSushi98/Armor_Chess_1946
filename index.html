@@ -2532,10 +2532,9 @@ async function onlineCreateRoom() {
     });
     if (res.status === 429) { onlineMsg('잠시 후 다시 시도해 주세요.'); return; }
     if (!res.ok) {
-      let info = '';
-      try { const err = await res.json(); info = ` (${res.status} ${err.error || ''}${err.detail ? ': ' + err.detail : ''})`; }
-      catch (e) { info = ` (${res.status})`; }
-      onlineMsg('방을 만들 수 없습니다. 잠시 후 다시 시도해 주세요.' + info);
+      let body = '';
+      try { body = (await res.text()).replace(/\s+/g, ' ').slice(0, 90); } catch (e) { /* ignore */ }
+      onlineMsg('방을 만들 수 없습니다. 잠시 후 다시 시도해 주세요. (' + res.status + (body ? ' ' + body : '') + ')');
       return;
     }
     const data = await res.json();
@@ -2659,6 +2658,11 @@ function onlineHandle(m) {
       break;
     case 'MATCH_START': {
       online.matchUnits = m.units;
+      if (online.room) {   // 대기실 표시가 이전 상태로 남지 않도록 방 상태를 전투 중으로 갱신
+        online.room.status = 'BATTLE';
+        [1, 2].forEach(k => { if (online.room.seats[k]) online.room.seats[k].ready = true; });
+        onlineApplyRoom();
+      }
       const opp = {};
       m.units.filter(u => u.owner !== online.seat).forEach(u => { opp[u.name] = (opp[u.name] || 0) + 1; });
       const list = Object.entries(opp).map(([n, c]) => `${n} ×${c}`).join(', ');
