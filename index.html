@@ -2531,7 +2531,13 @@ async function onlineCreateRoom() {
       body: JSON.stringify({ token: onlineToken() })
     });
     if (res.status === 429) { onlineMsg('잠시 후 다시 시도해 주세요.'); return; }
-    if (!res.ok) { onlineMsg('방을 만들 수 없습니다. 잠시 후 다시 시도해 주세요.'); return; }
+    if (!res.ok) {
+      let info = '';
+      try { const err = await res.json(); info = ` (${res.status} ${err.error || ''}${err.detail ? ': ' + err.detail : ''})`; }
+      catch (e) { info = ` (${res.status})`; }
+      onlineMsg('방을 만들 수 없습니다. 잠시 후 다시 시도해 주세요.' + info);
+      return;
+    }
     const data = await res.json();
     onlineMsg('');
     onlineEnter(data.code);

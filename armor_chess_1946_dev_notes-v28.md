@@ -625,3 +625,4 @@ online/
 * 위 흐름을 서버(wrangler dev)와 가상 브라우저 3개로 스모크 테스트(인트로 버튼 1개, 상단 버튼 위치/순서, 연습 모드 전투 진입, 2P 편성→1P 좌석 / 1P 편성→2P 좌석 변환 좌표, 상대 편성 공개, 나가기·뒤로) 통과.
 * **서버 주소 확정:** `ONLINE_SERVER_URL = 'https://armor-chess-1946.stephen-shin.workers.dev'`로 설정(자리표시자 제거). 주소창 `?server=` 로 다른 서버를 지정해 테스트할 수도 있다.
 * **방 만들기 실패 안내 개선:** `onlineCreateRoom` 실패 시 `onlineDiagnose`가 서버 도달 여부를 확인해 `서버에 닿았지만 거부됨(ALLOWED_ORIGINS 확인)` / `서버에 연결할 수 없음(주소·배포 확인)`으로 구분해 표시한다. 서버는 허용되지 않은 출처에 CORS 헤더 없이 403을 돌려주므로, 브라우저에서는 `ALLOWED_ORIGINS` 오설정도 '연결 실패'처럼 보인다(로컬 테스트에서 허용 출처 preflight 204·POST 200, 비허용 출처 403 확인).
+* **방 만들기 오류 진단 강화:** 서버 `worker.js`는 방(Durable Object) 호출을 `try/catch`로 감싸 오류 시 `{ error:'ROOM_ERROR', detail }`(500, CORS 헤더 포함)을 돌려주고, `getByName` 대신 `idFromName`+`get`을 사용한다. 클라이언트는 방 생성 실패 시 `(HTTP 상태 오류코드: 상세)`를 문구 뒤에 표시한다. 계기: 현장에서 `방을 만들 수 없습니다`(서버 응답은 왔으나 비정상 상태)가 발생하여 원인 확인 필요.
