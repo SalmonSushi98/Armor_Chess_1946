@@ -2536,7 +2536,17 @@ async function onlineCreateRoom() {
     onlineMsg('');
     onlineEnter(data.code);
   } catch (e) {
-    onlineMsg('서버에 연결할 수 없습니다.');
+    onlineMsg(await onlineDiagnose(base));
+  }
+}
+
+/* 방 만들기 요청이 실패했을 때 원인을 좁혀서 안내 (브라우저는 CORS 거부와 네트워크 오류를 구분해 주지 않음) */
+async function onlineDiagnose(base) {
+  try {
+    await fetch(base + '/', { mode: 'no-cors' });
+    return '서버에는 닿았지만 요청이 거부되었습니다. 서버 설정(ALLOWED_ORIGINS)에 ' + location.origin + ' 가 등록되어 있는지, 서버가 최신 버전으로 배포되었는지 확인해 주세요.';
+  } catch (e) {
+    return '서버에 연결할 수 없습니다. 서버 주소와 배포 상태를 확인해 주세요. (' + base + ')';
   }
 }
 
