@@ -1,6 +1,11 @@
 /* Room Durable Object: 방 하나의 좌석·편성·준비·재접속을 관리한다. (전투 진행은 P3 이후) */
 import { DurableObject } from 'cloudflare:workers';
 import { RULES_VERSION, validateFormation, createUnits } from './rules.js';
+import { createBattle, beginBattle, applyAction } from './battle.js';
+
+// 서버 난수: 0..n-1 정수 (주사위 결과는 항상 서버가 정한다)
+const rng = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+const ACTIONS = new Set(['UNIT_MOVE', 'UNIT_ROTATE', 'END_TURN', 'ABILITY_USE', 'ABILITY_SKIP', 'DICE_ROLL_REQ', 'MOVE_CHOICE']);
 
 const GRACE_MS = 120_000;            // 끊김 유예 시간
 const IDLE_TTL_MS = 30 * 60_000;     // 대기·편성 중 방치 시 만료
@@ -53,7 +58,9 @@ export class Room extends DurableObject {
     return {
       code: room.code, status: room.status, rulesVersion: RULES_VERSION, seats,
       myFormation: room.seats[seat] ? room.seats[seat].formation : null,
-      units: room.status === 'BATTLE' || room.status === 'RESULT' ? room.units : undefined
+      units: room.status === 'BATTLE' || room.status === 'RESULT' ? room.units : undefined,
+      battle: room.status === 'BATTLE' || room.status === 'RESULT' ? room.battle : undefined,
+      seq: room.seq || 0
     };
   }
 
@@ -114,6 +121,7 @@ export class Room extends DurableObject {
       case 'LEAVE': return this.onLeave(room, seat);
       case 'FORFEIT': return this.onForfeit(room, seat, 'forfeit');
       default:
+        if (ACTIONS.has(m.t)) return this.onAction(room, seat, m);
         ws.send(JSON.stringify({ t: 'ERROR', code: 'INVALID_PHASE' }));
     }
   }
@@ -177,10 +185,13 @@ export class Room extends DurableObject {
       // 양쪽 준비 완료 → 편성 동시 공개 + 전투 시작
       room.status = 'BATTLE';
       room.units = createUnits({ 1: room.seats[1].formation, 2: room.seats[2].formation });
+      room.battle = createBattle(room.units);
+      const events = beginBattle(room.battle);
+      room.seq = 1;
       room.expiresAt = Date.now() + this.ttlFor(room);
       await this.save(room);
       await this.scheduleAlarm(room);
-      this.broadcast({ t: 'MATCH_START', units: room.units, firstPlayer: 1, rulesVersion: RULES_VERSION });
+      this.broadcast({ t: 'MATCH_START', units: room.units, firstPlayer: 1, rulesVersion: RULES_VERSION, state: room.battle, events, seq: room.seq });
       return;
     }
     await this.save(room);
@@ -199,8 +210,28 @@ export class Room extends DurableObject {
     this.broadcastRoomUpdate(room);
   }
 
+  /* 전투 행동: 규칙 검증·주사위·상태 변경은 모두 서버(battle.js)가 처리하고 결과(이벤트+전체 상태)를 양쪽에 보낸다 */
+  async onAction(room, seat, m) {
+    if (room.status !== 'BATTLE' || !room.battle) return this.sendTo(seat, { t: 'ERROR', code: 'INVALID_PHASE' });
+    const res = applyAction(room.battle, seat, m, rng);
+    if (!res.ok) return this.sendTo(seat, { t: 'ERROR', code: res.code, message: res.message });
+    room.seq = (room.seq || 0) + 1;
+    room.expiresAt = Date.now() + this.ttlFor(room);
+    const over = room.battle.gameOver;
+    if (over) {
+      room.status = 'RESULT';
+      room.result = room.battle.result;
+      room.expiresAt = Date.now() + END_TTL_MS;
+    }
+    await this.save(room);
+    await this.scheduleAlarm(room);
+    this.broadcast({ t: 'EVENTS', seq: room.seq, events: res.events, state: room.battle });
+    if (over) this.broadcast({ t: 'GAME_OVER', result: room.result });
+  }
+
   async onForfeit(room, seat, reason) {
     if (room.status !== 'BATTLE') return;
+    if (room.battle) room.battle.gameOver = true;
     room.status = 'RESULT';
     room.result = { winner: other(seat), reason };
     room.expiresAt = Date.now() + END_TTL_MS;

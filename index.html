@@ -1702,7 +1702,7 @@
     <p id="resultModalText" class="modal-msg"></p>
     <div class="modal-btn-row" style="height:44px;">
       <button class="ctrl-btn" onclick="endGameToStats()">게임 종료</button>
-      <button class="ctrl-btn primary" onclick="rematchBattle()">재경기</button>
+      <button id="btnRematch" class="ctrl-btn primary" onclick="rematchBattle()">재경기</button>
     </div>
   </div>
 </div>
@@ -2115,6 +2115,7 @@ function resetModalQueue() {
 }
 
 function endGameToStats() {
+  if (online.inBattle) onlineLeaveBattle();   // [v28]
   document.getElementById('resultModal').style.display = 'none';
   uiBusy = false;
   renderStats();
@@ -2468,7 +2469,8 @@ const ONLINE_TOKEN_KEY = 'armorChess1946.online.token';
 let onlinePendingDeck = null;   // 편성 화면에서 가져온 참가 편성 { sourceSeat, nation, commanderIndex, units:[{tankId,r,c}] }
 let online = {
   active: false, leaving: false, ws: null, code: null, seat: 0, room: null,
-  joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null
+  joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null,
+  inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false
 };
 
 function onlineServerUrl() {
@@ -2565,7 +2567,8 @@ function onlineJoinRoom() {
 
 function onlineEnter(code) {
   online = { active: true, leaving: false, ws: null, code, seat: 0, room: null,
-             joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null };
+             joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null,
+             inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false };
   onlineConnect();
 }
 
@@ -2610,6 +2613,9 @@ function onlineFail(message) {
 
 function onlineCleanup() {
   clearTimeout(online.reconnectTimer);
+  online.inBattle = false;   // 연습 모드 등 다른 화면에서 온라인 가로채기가 남지 않도록
+  closeOnlineDice();
+  const rb = document.getElementById('btnRematch'); if (rb) rb.style.display = '';
   online.active = false; online.leaving = true;
   if (online.ws) { try { online.ws.close(); } catch (e) { /* ignore */ } }
   online.ws = null; online.joined = false; online.submitted = false;
@@ -2652,28 +2658,37 @@ function onlineHandle(m) {
       break;
     case 'OPPONENT_DISCONNECTED':
       onlineHint('⚠️ 상대 연결 끊김 (최대 2분 대기)');
+      if (online.inBattle) addLog('⚠️ 상대 연결이 끊겼습니다. (최대 2분 대기, 돌아오지 않으면 승리)');
       break;
     case 'OPPONENT_RECONNECTED':
+      if (online.inBattle) addLog('✅ 상대가 다시 연결되었습니다.');
       if (online.room) onlineApplyRoom();
       break;
-    case 'MATCH_START': {
+    case 'MATCH_START':
       online.matchUnits = m.units;
-      if (online.room) {   // 대기실 표시가 이전 상태로 남지 않도록 방 상태를 전투 중으로 갱신
-        online.room.status = 'BATTLE';
-        [1, 2].forEach(k => { if (online.room.seats[k]) online.room.seats[k].ready = true; });
-        onlineApplyRoom();
-      }
-      const opp = {};
-      m.units.filter(u => u.owner !== online.seat).forEach(u => { opp[u.name] = (opp[u.name] || 0) + 1; });
-      const list = Object.entries(opp).map(([n, c]) => `${n} ×${c}`).join(', ');
-      onlineHint('⚔️ 전투가 시작되었습니다.');
-      showInfoModal('⚔️ 전투 준비 완료',
-        `양쪽 준비가 끝나 편성이 공개되었습니다.<br><span style="font-size:0.8rem;">상대 편성: ${list}</span><br>` +
-        `<span style="font-size:0.76rem; color:var(--text-muted);">※ 온라인 전투 진행(이동·사격)은 다음 업데이트에서 지원됩니다.</span>`);
+      onlineStartBattle(m);
       break;
-    }
+    case 'EVENTS':
+      if (m.seq && m.seq <= online.seq) break;   // 이미 반영한 이벤트
+      online.seq = m.seq || online.seq;
+      onlineEnqueue(async () => {
+        for (const ev of m.events) await onlineEvent(ev, m.state);
+        onlineApplySnapshot(m.state);
+        onlineRefreshUi();
+      });
+      break;
     case 'GAME_OVER':
-      showInfoModal('🏁 게임 종료', m.result.winner === online.seat ? '승리했습니다!' : '패배했습니다.');
+      onlineEnqueue(async () => {
+        const r = m.result || {};
+        battle.gameOver = true;
+        const win = r.winner === online.seat;
+        const title = r.title || (r.winner ? (win ? '🏆 승리!' : '💥 패배') : '무승부');
+        const reasons = { forfeit: '상대가 전투를 포기했습니다.', leave: '상대가 전투를 떠났습니다.', disconnect: '상대의 연결이 끊겼습니다.' };
+        const plain = r.plain || reasons[r.reason] || '';
+        battle.result = { title, plain };
+        if (online.inBattle) showResultModal(title, plain);
+        else showInfoModal(title, plain);
+      });
       break;
     case 'ROOM_CLOSED':
       onlineFail(m.reason === 'expired' ? '방이 만료되었습니다.' : '방이 닫혔습니다.');
@@ -2684,6 +2699,8 @@ function onlineHandle(m) {
         onlineMsg('편성 오류: ' + (m.message || '편성을 확인해 주세요.'));
       } else if (m.code in ONLINE_ERRORS) {
         onlineFail(ONLINE_ERRORS[m.code]);
+      } else if (online.inBattle && m.message && m.code !== 'NOT_YOUR_TURN') {
+        showInfoModal('🚫 안내', m.message);
       }
       break;
   }
@@ -2696,7 +2713,7 @@ function onlineApplyRoom() {
   const me = online.seat;
   const myReady = !!(room.seats[me] && room.seats[me].ready);
 
-  if (!document.getElementById('screen-online-room').classList.contains('active')) showScreen('screen-online-room');
+  if (!online.inBattle && !document.getElementById('screen-online-room').classList.contains('active')) showScreen('screen-online-room');
   document.getElementById('onlineRoomCode').textContent = online.code;
   const label = (s, n) => {
     if (!s || !s.occupied) return n === 2 ? '상대를 기다리는 중...' : '-';
@@ -2711,6 +2728,15 @@ function onlineApplyRoom() {
   if (f) {
     const flag = { '독일': '🇩🇪', '미국': '🇺🇸', '소련': '🇷🇺' }[f.nation] || '';
     document.getElementById('onlineRoomDeck').textContent = `${flag} ${f.nation} ${f.units.length}대`;
+  }
+
+  if ((room.status === 'BATTLE' || room.status === 'RESULT') && room.battle) {   // [v28] 전투 시작/재접속 동기화
+    if (!online.inBattle && room.status === 'BATTLE') onlineStartBattle({ state: room.battle, events: [], seq: room.seq });
+    else if (online.inBattle && room.seq > online.seq) {
+      online.seq = room.seq;
+      onlineEnqueue(async () => { onlineApplySnapshot(room.battle); onlineRefreshUi(); });
+    }
+    return;
   }
 
   if (room.status === 'LOBBY') {
@@ -2728,6 +2754,230 @@ function onlineApplyRoom() {
   }
 }
 
+/* ============================================================================
+   [v28] 온라인 전투 진행 (이동·선회·턴 종료·지휘관 능력·소련 이동 주사위) — 서버가 규칙·주사위를 판정한다.
+   서버는 EVENTS{ events, state }를 보낸다: events로 연출(이동/선회/주사위/로그)을 재생한 뒤 state(전체 상태)로 화면을 맞춘다.
+   ============================================================================ */
+function onlineSend(obj) {
+  if (online.ws && online.ws.readyState === 1) online.ws.send(JSON.stringify(obj));
+  else showInfoModal('⚠️ 안내', '서버와 연결 중입니다. 잠시 후 다시 시도해 주세요.');
+}
+
+let onlineJobs = [];
+let onlineBusy = false;
+function onlineEnqueue(job) {
+  onlineJobs.push(job);
+  if (!onlineBusy) onlineRunJobs();
+}
+async function onlineRunJobs() {
+  onlineBusy = true;
+  while (onlineJobs.length) {
+    const job = onlineJobs.shift();
+    try { await job(); } catch (e) { console.error(e); battle.animating = false; setActionLock(false); }
+  }
+  onlineBusy = false;
+}
+
+function onlineApplySnapshot(st) {
+  const prevCur = battle.currentPlayer;
+  battle.units = st.units.map(u => {
+    const tpl = TANK_DB.find(t => t.id === u.tankId);
+    return Object.assign({}, u, { illust: tpl ? tpl.illust : undefined });
+  });
+  battle.turn = st.turn; battle.maxTurns = st.maxTurns; battle.playerTurnCount = st.playerTurnCount;
+  battle.currentPlayer = st.currentPlayer;
+  battle.remMove = st.remMove; battle.remAttack = st.remAttack;
+  battle.abilityPhase = st.abilityPhase; battle.buffedUnitId = st.buffedUnitId; battle.germanBonusActive = st.germanBonusActive;
+  battle.onlinePending = st.pending;
+  battle.gameOver = st.gameOver;
+  battle.evasionUnitId = null; battle.evasionRotateUnitId = null;
+  battle.units.forEach(u => { if (!battle.stats[u.id]) registerUnitStats(u); });
+  if (st.currentPlayer !== prevCur || !battle.units.some(u => u.id === battle.selectedUnitId)) {
+    battle.selectedUnitId = null; battle.attackMode = false;
+  }
+}
+
+function onlineRefreshUi() {
+  updateActionAreaUI();
+  updateHud();
+  renderBoard();
+  onlineSyncPending();
+}
+
+function onlineStartBattle(m) {
+  if (online.inBattle) {   // 이미 전투 화면: 상태만 맞춘다
+    onlineEnqueue(async () => { onlineApplySnapshot(m.state); onlineRefreshUi(); });
+    return;
+  }
+  online.inBattle = true;
+  online.seq = m.seq || 0;
+  resetModalQueue();
+  setActionLock(false);
+  ['diceModal', 'hullDirModal', 'abortConfirmModal'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('btnRematch').style.display = 'none';   // 온라인 재경기는 추후 지원
+  battle.stats = {}; battle.units = []; battle.gameOver = false; battle.pendingDice = null; battle.animating = false;
+  battle.selectedUnitId = null; battle.attackMode = false; battle.result = null; battle.onlinePending = null;
+  document.getElementById('battleLog').innerHTML = '';
+  showScreen('screen-battle');
+  onlineEnqueue(async () => {
+    for (const ev of (m.events || [])) await onlineEvent(ev, m.state);
+    onlineApplySnapshot(m.state);
+    onlineRefreshUi();
+  });
+}
+
+function onlineLeaveBattle() {
+  onlineJobs = [];
+  onlineCleanup();
+  battle.gameOver = true; battle.animating = false;
+}
+
+function onlineApplyButtonState() {
+  if (!online.inBattle) return;
+  const mine = battle.currentPlayer === online.seat;
+  const ind = document.getElementById('turnIndicator');
+  ind.textContent = `${battle.currentPlayer}P 턴 (${mine ? '내 턴' : '상대 턴'})`;
+  if (!mine) ['btnEndTurn', 'btnSkipAbility', 'btnAttackMode', 'btnHullRotate'].forEach(id => {
+    const b = document.getElementById(id); if (b) b.disabled = true;
+  });
+}
+
+/* 서버 이벤트 1개를 연출로 재생 */
+async function onlineEvent(ev, state) {
+  if (ev.k === 'log') { addLog(ev.text); return; }
+  const unit = battle.units.find(u => u.id === ev.unitId);
+  if (ev.k === 'move' && unit) {
+    await new Promise(res => {
+      battle.animating = true; setActionLock(true); renderBoard();
+      animateUnitAlongPath(ev.path, res, ev.startDir);
+    });
+    battle.animating = false; setActionLock(false);
+    return;
+  }
+  if (ev.k === 'rotate' && unit) {
+    await new Promise(res => {
+      battle.animating = true; setActionLock(true); renderBoard();
+      animateHullTurn(unit, ev.from, ev.to, res);
+    });
+    battle.animating = false; setActionLock(false);
+    return;
+  }
+  if (ev.k === 'dice') await onlineDiceEvent(ev, state);
+}
+
+/* 지휘관 능력: 칸을 눌러 대상을 고르면 서버에 요청 (범위·조건은 서버가 다시 확인) */
+function onlineAbilityClick(cmd, r, c, clicked) {
+  if (battle.currentPlayer !== online.seat || !clicked || clicked.owner !== online.seat) return;
+  const dist = Math.max(Math.abs(r - cmd.r), Math.abs(c - cmd.c));
+  if (battle.abilityPhase === 'GER_BUFF') {
+    if (dist > 3 || clicked.id === cmd.id) return;
+  } else if (battle.abilityPhase === 'USA_HEAL') {
+    if (dist > 2) return;
+    if (clicked.hp >= clicked.maxHp) {
+      showInfoModal('🔧 수리 불필요',
+        `[${clicked.name}]의 내구도가 충분합니다. (HP ${clicked.hp}/${clicked.maxHp})<br>` +
+        `<span style="font-size:0.82rem; color:var(--text-muted);">다른 아군 전차를 선택하거나 건너뛰세요.</span>`);
+      return;
+    }
+  }
+  onlineSend({ t: 'ABILITY_USE', targetId: clicked.id });
+}
+
+/* ---- 온라인 주사위 모달 ---- */
+function onlineOpenDiceModal(title, sub) {
+  document.getElementById('diceModalTitle').textContent = title;
+  document.getElementById('diceSubText').textContent = sub;
+  document.getElementById('diceBox').textContent = '🎲';
+  document.getElementById('diceBox').classList.remove('rolling');
+  document.getElementById('btnDiceSecondary').style.display = 'none';
+  document.getElementById('diceModal').style.display = 'flex';
+  battle.pendingDice = { mode: 'ONLINE', rolling: false, rolled: false };
+  online.diceOpen = true;
+}
+function closeOnlineDice() {
+  clearInterval(online.spin);
+  online.spin = null;
+  const sec = document.getElementById('btnDiceSecondary');
+  if (sec) sec.style.display = 'none';
+  const dm = document.getElementById('diceModal');
+  if (dm && online.diceOpen) dm.style.display = 'none';
+  if (battle.pendingDice && battle.pendingDice.mode === 'ONLINE') battle.pendingDice = null;
+  online.diceOpen = false;
+}
+
+/* 내 차례의 판정이 서버에서 대기 중이면 모달을 띄운다 (굴리기 / 내구도 -1 이동 선택) */
+function onlineSyncPending() {
+  const p = battle.onlinePending;
+  if (!p || p.seat !== online.seat || battle.gameOver) { if (online.diceOpen) closeOnlineDice(); return; }
+  const unit = battle.units.find(u => u.id === (p.unitId || p.targetId));
+  const btn = document.getElementById('btnDiceAction');
+  const sec = document.getElementById('btnDiceSecondary');
+  const info = document.getElementById('diceCalcInfo');
+
+  if (p.kind === 'SOV_ROLL' || p.kind === 'HEAL_ROLL') {
+    const sov = p.kind === 'SOV_ROLL';
+    onlineOpenDiceModal(sov ? '🇷🇺 이동 판정 (소련)' : '🇺🇸 야전 정비 D3 주사위',
+      sov ? `[${unit ? unit.name : ''}]이(가) 이동하려 합니다. 주사위를 굴리세요!`
+          : `[${unit ? unit.name : ''}] (현재 HP ${unit ? unit.hp : '-'}/${unit ? unit.maxHp : '-'}) — D3 주사위(1·1·2·2·3·3)를 굴려 내구도를 회복합니다!`);
+    info.innerHTML = sov
+      ? `<strong>3 이상</strong>: 패널티 없이 이동<br><strong>2 이하</strong>: 내구도 -1을 감수하고 이동 (선택)<br><span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`
+      : `주사위 눈 구성: <strong>1 두 개, 2 두 개, 3 두 개</strong><br><span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
+    btn.textContent = sov ? '🎲 이동 주사위 굴리기' : '🎲 D3 주사위 굴리기';
+    btn.disabled = false;
+    btn.onclick = onlineRollClick;
+    online.rollSent = false;
+    return;
+  }
+
+  if (p.kind === 'SOV_CHOICE') {
+    const canPay = unit && unit.hp > 1;
+    onlineOpenDiceModal('🇷🇺 이동 판정 (소련)',
+      p.dv ? `[${unit.name}] 이동 주사위: ${p.dv}` : `[${unit.name}]은(는) 이번 턴 이동 주사위가 실패한 상태입니다.`);
+    if (p.dv) document.getElementById('diceBox').textContent = DICE_FACES[p.dv - 1];
+    info.innerHTML = `<div class="dice-outcome" style="color:#f5c97b;">⚠️ 내구도 -1과 기동 -${MOVE_COST[unit.type] || 4}을 감수하면 이동할 수 있습니다.</div>` +
+      (canPay ? '' : `<div style="color:#f5887f; font-size:0.78rem; margin-top:4px;">내구도가 1이라 패널티 이동을 선택할 수 없습니다.</div>`);
+    btn.textContent = `내구도 -1 하고 이동 (HP ${unit.hp}→${unit.hp - 1})`;
+    btn.disabled = !canPay;
+    btn.onclick = () => { btn.disabled = true; sec.disabled = true; onlineSend({ t: 'MOVE_CHOICE', pay: true }); };
+    sec.textContent = '이동 포기';
+    sec.disabled = false;
+    sec.style.display = 'block';
+    sec.onclick = () => { btn.disabled = true; sec.disabled = true; onlineSend({ t: 'MOVE_CHOICE', pay: false }); };
+  }
+}
+
+function onlineRollClick() {
+  if (online.rollSent) return;
+  online.rollSent = true;
+  const btn = document.getElementById('btnDiceAction');
+  const box = document.getElementById('diceBox');
+  btn.disabled = true; btn.textContent = '주사위 굴리는 중...';
+  box.classList.add('rolling');
+  online.spinStart = Date.now();
+  clearInterval(online.spin);
+  online.spin = setInterval(() => { box.textContent = DICE_FACES[Math.floor(Math.random() * 6)]; }, 65);
+  onlineSend({ t: 'DICE_ROLL_REQ' });
+}
+
+/* 서버가 정한 주사위 값을 보여 준다 (굴린 사람만 모달, 상대는 로그로 확인) */
+async function onlineDiceEvent(ev, state) {
+  if (ev.seat !== online.seat) return;
+  if (!online.diceOpen) onlineOpenDiceModal('🎲 주사위', '');
+  const box = document.getElementById('diceBox');
+  const wait = Math.max(0, 700 - (Date.now() - (online.spinStart || 0)));
+  await new Promise(r => setTimeout(r, wait));
+  clearInterval(online.spin); online.spin = null;
+  box.classList.remove('rolling');
+  box.textContent = DICE_FACES[ev.value - 1];
+  const info = document.getElementById('diceCalcInfo');
+  if (ev.mode === 'USA_HEAL') info.innerHTML = `D3 주사위 결과: <strong>+${ev.value}</strong> 회복!`;
+  else info.innerHTML = `이동 주사위: <strong>${ev.value}</strong><div class="dice-outcome" style="color:${ev.value >= 3 ? '#7bc0f5' : '#f5c97b'};">${ev.value >= 3 ? '✅ 패널티 없이 이동합니다.' : '⚠️ 내구도 -1을 감수하면 이동할 수 있습니다.'}</div>`;
+  await new Promise(r => setTimeout(r, 1000));
+  const keep = state.pending && state.pending.seat === online.seat;
+  if (!keep) closeOnlineDice();
+}
+
+
 function openAbortModal() {
   if (battle.pendingDice || battle.animating) return;
   document.getElementById('abortConfirmModal').style.display = 'flex';
@@ -2739,6 +2989,14 @@ function closeAbortModal() {
 
 function confirmAbortBattle() {
   closeAbortModal();
+  if (online.inBattle) {   // [v28] 온라인: 기권 후 편성 화면으로
+    onlineSend({ t: 'FORFEIT' });
+    onlineLeaveBattle();
+    showScreen('screen-deck');
+    renderGarage();
+    renderDeployBoard();
+    return;
+  }
   battle.gameOver = true;
   battle.abilityPhase = null;
   battle.pendingDice = null;
@@ -3155,6 +3413,7 @@ function applyDeckToBattle() {
    [Section 6] 전투 초기화 및 턴 시작 지휘전차 특수능력 발동
    ============================================================================ */
 function initBattle() {
+  document.getElementById('btnRematch').style.display = '';
   battle.turn = 1;
   battle.playerTurnCount = { 1: 0, 2: 0 };
   battle.currentPlayer = 1;
@@ -3299,6 +3558,10 @@ function getUsaRangeCells(cmd) {
 
 function skipCommanderAbility() {
   if (battle.animating) return;
+  if (online.inBattle) {
+    if (battle.abilityPhase && battle.currentPlayer === online.seat) onlineSend({ t: 'ABILITY_SKIP' });
+    return;
+  }
   if (battle.evasionUnitId) {   // [v21] 비상 회피 기동 건너뛰기
     addLog(`⏭️ 경전차 비상 회피 기동을 사용하지 않았습니다.`);
     battle.evasionUnitId = null;
@@ -3409,13 +3672,13 @@ function getBurstSize(unit) {
 
 /* [v26] 이동 가능 여부: 기동 포인트가 이동 코스트 이상 남아 있어야 한다(독일 버프 전차는 보너스로 이동 가능) */
 function canUnitMove(unit) {
-  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  if (!unit || unit.owner !== battle.currentPlayer || (online.inBattle && unit.owner !== online.seat)) return false;
   return battle.remMove >= getMoveCost(unit) || isBonusUnit(unit);   // [v26] 이동 횟수 제한 없음: 포인트가 남아 있으면 계속 이동 가능
 }
 
 /* [v26] 선회 가능 여부: 기동 포인트 1 필요 (이동 전·후, 횟수 제한 없음) */
 function canUnitRotateBasic(unit) {
-  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  if (!unit || unit.owner !== battle.currentPlayer || (online.inBattle && unit.owner !== online.seat)) return false;
   return battle.remMove >= 1 || isBonusUnit(unit);   // [v26] 선회도 포인트 1만 있으면 언제든 가능
 }
 
@@ -3423,7 +3686,7 @@ function canUnitRotateBasic(unit) {
    - 묶음 진행 중(경전차 1발 쏜 상태): 같은 대상이 사선·사거리 안에 있어야 함
    - 0번째 묶음: 사격 포인트 1 소모(없으면 독일 보너스), 1번째 묶음: 독일 버프 보너스 전용 */
 function canUnitAttack(unit) {
-  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  if (!unit || unit.owner !== battle.currentPlayer || (online.inBattle && unit.owner !== online.seat)) return false;
   const k = unit.attacksUsedThisTurn;
   const B = getBurstSize(unit);
   if (k % B !== 0) return getRawAttackTargets(unit).length > 0;
@@ -3657,6 +3920,7 @@ function onCellClick(r, c) {
       renderBoard();
       return;
     }
+    if (online.inBattle) { onlineAbilityClick(cmd, r, c, clickedUnit); return; }   // [v28]
 
     if (battle.abilityPhase === 'GER_BUFF') {
       const inRange = getGermanRangeCells(cmd).some(cell => cell.r === r && cell.c === c);
@@ -3770,6 +4034,7 @@ function pathHasHomewardStep(unit, path) {
 /* 이동 진입점: 소련 전차의 일반 이동(아군 진영 방향 구간 없음)은 먼저 이동 주사위를 굴린다 */
 function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
   const path = pathOverride || getMovePath(unit, r, c);
+  if (online.inBattle) { onlineSend({ t: 'UNIT_MOVE', unitId: unit.id, path }); return; }   // [v28] 온라인: 서버가 판정
   if (!isEvasion && unit.nation === '소련' && !pathHasHomewardStep(unit, path)) {
     if (unit.sovFailed) {   // 이번 턴 이미 2 이하가 나왔던 전차: 주사위 없이 내구도 -1 이동 여부를 다시 묻는다
       openSovietRetryPrompt(unit, r, c, path);
@@ -3944,7 +4209,7 @@ function executeMoveNow(unit, r, c, isEvasion = false, pathOverride = null, logN
    [Section 9] 차체 선회 방향 모달 및 주사위(D6 관통 / D3 수리) 처리
    ============================================================================ */
 function canRotateHullNow(unit) {
-  if (!unit || unit.owner !== battle.currentPlayer) return false;
+  if (!unit || unit.owner !== battle.currentPlayer || (online.inBattle && unit.owner !== online.seat)) return false;
   return canUnitRotateBasic(unit);
 }
 
@@ -3989,6 +4254,12 @@ function closeHullDirModal() {
 }
 
 function confirmHullRotate(newDir) {
+  if (online.inBattle) {   // [v28] 온라인: 서버가 판정
+    const ou = battle.units.find(u => u.id === battle.selectedUnitId);
+    closeHullDirModal();
+    if (ou && ou.hullDir !== newDir) onlineSend({ t: 'UNIT_ROTATE', unitId: ou.id, dir: newDir });
+    return;
+  }
   const freeRotate = !!battle.evasionRotateUnitId;   // [v26] 비상 회피 직후 비상 선회: 기동 포인트 소모 없음
   const unit = freeRotate
     ? battle.units.find(u => u.id === battle.evasionRotateUnitId)
@@ -4253,6 +4524,7 @@ function startPenetrationRoll(attacker, target) {
 function rollBattleDice() {
   const pd = battle.pendingDice;
   if (!pd || pd.rolling || pd.rolled) return;
+  if (pd.mode === 'ONLINE') { onlineRollClick(); return; }   // [v28]
   if (pd.mode === 'TD_DODGE') { rollTdDodgeDice(pd); return; }   // [v22]
   if (pd.mode === 'SOV_MOVE') { rollSovietMoveDice(pd); return; }   // [v28]
 
@@ -4398,6 +4670,7 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = f
 
 function toggleAttackMode() {
   if (battle.animating) return;
+  if (online.inBattle) { showInfoModal('🚧 준비 중', '온라인 전투의 사격은 다음 업데이트에서 지원됩니다.'); return; }
   const unit = battle.units.find(u => u.id === battle.selectedUnitId);
   if (!canUnitAttack(unit)) return;
   battle.attackMode = !battle.attackMode;
@@ -4409,6 +4682,10 @@ function toggleAttackMode() {
    ============================================================================ */
 function endTurn() {
   if (battle.gameOver || battle.pendingDice || battle.animating) return;
+  if (online.inBattle) {   // [v28] 온라인: 내 턴에만 서버로 요청
+    if (battle.currentPlayer === online.seat) onlineSend({ t: 'END_TURN' });
+    return;
+  }
 
   if (battle.abilityPhase) {
     battle.abilityPhase = null;
@@ -4496,6 +4773,7 @@ function updateHud() {
   const bonusTag = battle.germanBonusActive ? '<span class="ap-bonus">(+1)</span>' : '';
   document.getElementById('remMove').innerHTML = `${battle.remMove}${bonusTag}`;
   document.getElementById('remAttack').innerHTML = `${battle.remAttack}${bonusTag}`;
+  onlineApplyButtonState();   // [v28]
 }
 
 function updateDetailPanel() {
@@ -4649,7 +4927,7 @@ function getDrawContext() {
     return eu ? { unit: eu, maxSteps: 2, isEvasion: true } : null;
   }
   const u = battle.units.find(x => x.id === battle.selectedUnitId);
-  if (!u || u.owner !== battle.currentPlayer || battle.attackMode) return null;
+  if (!u || u.owner !== battle.currentPlayer || battle.attackMode || (online.inBattle && u.owner !== online.seat)) return null;
   if (getValidMoveCells(u).length === 0) return null;
   return { unit: u, maxSteps: u.mov, isEvasion: false };
 }

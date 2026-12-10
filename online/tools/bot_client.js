@@ -12,7 +12,7 @@ function client(code, token, rulesVersion = V) {
   const inbox = [], waiters = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data); inbox.push(m);
-    for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].pred(m)) { waiters[i].res(m); waiters.splice(i, 1); }
+    for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].pred(m)) { waiters[i].res(m); waiters.splice(i, 1); const k = inbox.indexOf(m); if (k >= 0) inbox.splice(k, 1); break; }
   };
   const opened = new Promise(r => { ws.onopen = r; });
   const closed = new Promise(r => { ws.onclose = r; });
@@ -91,6 +91,27 @@ const deFormation = (seat) => {
   ok(s1.firstPlayer === 1, '1P 선공');
   ok(s1.units.filter(u => u.isCommander).length === 2, '지휘전차 각 1대');
   ok(s1.units.find(u => u.owner === 2).hullDir === 'S' && s1.units.find(u => u.owner === 1).hullDir === 'N', '차체 방향 1P=N, 2P=S');
+
+  console.log('4b) 전투 행동 (이동·선회·턴 종료)');
+  ok(s1.state.abilityPhase === 'GER_BUFF' && s1.state.currentPlayer === 1, 'MATCH_START에 초기 전투 상태 포함(독일 지휘관 능력 단계)');
+  await guest.send({ t: 'UNIT_MOVE', unitId: 'u2_2', path: [{ r: 1, c: 3 }, { r: 2, c: 3 }] });
+  ok((await guest.wait('ERROR')).code === 'NOT_YOUR_TURN', '상대 턴에 이동 → NOT_YOUR_TURN');
+  await host.send({ t: 'UNIT_MOVE', unitId: 'u1_2', path: [{ r: 8, c: 3 }, { r: 7, c: 3 }] });
+  ok((await host.wait('ERROR')).code === 'INVALID_PHASE', '능력 사용/건너뛰기 전 이동 → 거부');
+  await host.send({ t: 'ABILITY_SKIP' });
+  await host.wait('EVENTS'); await guest.wait('EVENTS');
+  await host.send({ t: 'UNIT_MOVE', unitId: 'u1_2', path: [{ r: 8, c: 3 }, { r: 7, c: 3 }] });
+  const ev = await host.wait('EVENTS'); const evG = await guest.wait('EVENTS');
+  ok(ev.events.some(e => e.k === 'move') && ev.state.remMove === 8, '이동 → 양쪽에 move 이벤트, 기동 12→8');
+  ok(evG.state.units.find(u => u.id === 'u1_2').r === 7 && evG.seq === ev.seq, '상대 화면 상태에도 반영(같은 seq)');
+  await host.send({ t: 'UNIT_MOVE', unitId: 'u1_2', path: [{ r: 7, c: 3 }, { r: 7, c: 4 }, { r: 7, c: 5 }, { r: 7, c: 6 }] });
+  ok((await host.wait('ERROR')).code === 'ILLEGAL_ACTION', '기동 거리 초과 → ILLEGAL_ACTION');
+  await host.send({ t: 'UNIT_ROTATE', unitId: 'u1_2', dir: 'E' });
+  const rot = await host.wait('EVENTS'); await guest.wait('EVENTS');
+  ok(rot.events.some(e => e.k === 'rotate' && e.to === 'E') && rot.state.remMove === 7, '선회 이벤트, 기동 -1');
+  await host.send({ t: 'END_TURN' });
+  const et = await host.wait('EVENTS'); await guest.wait('EVENTS');
+  ok(et.state.currentPlayer === 2 && et.state.remMove === 12, '턴 종료 → 2P 턴');
 
   console.log('5) 재접속 / 기권');
   guest.ws.close(); await host.wait('OPPONENT_DISCONNECTED'); ok(true, '상대 끊김 알림(유예 시작)');

@@ -83,11 +83,12 @@ export function createUnits(formations) {
       const st = CLASS_STATS[tpl.type];
       units.push({
         id: `u${owner}_${idx}`, owner, isCommander: idx === f.commanderIndex,
-        name: tpl.name, nation: tpl.nation, type: tpl.type, hasTurret: st.hasTurret,
+        tankId: dep.tankId, name: tpl.name, nation: tpl.nation, type: tpl.type, hasTurret: st.hasTurret,
         hp: st.hp, maxHp: st.hp, mov: st.mov, rng: st.rng, pen: st.pen,
         armF: st.armF, armS: st.armS, armR: st.armR,
         r: dep.r, c: dep.c, hullDir: owner === 1 ? 'N' : 'S',
-        movesUsedThisTurn: 0, attacksUsedThisTurn: 0
+        movesUsedThisTurn: 0, attacksUsedThisTurn: 0,
+        evadedThisTurn: false, lastTargetId: null, sovFailed: false
       });
     });
   }
