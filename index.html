@@ -2172,6 +2172,7 @@ function setActionLock(locked) {
     const b = document.getElementById(id);
     if (b) b.disabled = locked;
   });
+  if (!locked && online.inBattle) onlineApplyButtonState();   // [v28] 잠금 해제 직후 내 턴/상대 턴 기준으로 버튼 상태를 다시 맞춘다
 }
 
 /* ============================================================================
@@ -2880,8 +2881,8 @@ function onlineApplySnapshot(st) {
 function onlineRefreshUi() {
   updateActionAreaUI();
   updateHud();
+  onlineSyncPending();   // 판정 모달을 먼저 열고 닫아야 getDrawContext(pendingDice 검사)가 맞게 계산된다
   renderBoard();
-  onlineSyncPending();
 }
 
 function onlineStartBattle(m) {
@@ -2936,9 +2937,16 @@ function onlineApplyButtonState() {
   const mine = battle.currentPlayer === online.seat;
   const ind = document.getElementById('turnIndicator');
   ind.textContent = `${battle.currentPlayer}P 턴 (${mine ? '내 턴' : '상대 턴'})`;
-  if (!mine) ['btnEndTurn', 'btnSkipAbility', 'btnAttackMode', 'btnHullRotate'].forEach(id => {
-    const b = document.getElementById(id); if (b) b.disabled = true;
-  });
+  if (!mine) {
+    ['btnEndTurn', 'btnSkipAbility', 'btnAttackMode', 'btnHullRotate'].forEach(id => {
+      const b = document.getElementById(id); if (b) b.disabled = true;
+    });
+  } else {
+    // 내 턴: 상대 턴에 꺼 둔 버튼을 되돌린다 (연출 중에만 잠금. 공격/선회 버튼은 선택 상태에 따라 updateDetailPanel이 정한다)
+    ['btnEndTurn', 'btnSkipAbility'].forEach(id => {
+      const b = document.getElementById(id); if (b) b.disabled = !!battle.animating;
+    });
+  }
 }
 
 /* 서버 이벤트 1개를 연출로 재생 */
@@ -5343,6 +5351,9 @@ function onPathPointerCancel(e) {
     window.addEventListener('pointercancel', onPathPointerCancel);
     updatePathVisual();
   });
+
+  // 모바일: 경로를 그리는 동안은 어떤 경우에도 페이지가 스크롤되지 않게 한다 (touch-action 클래스가 빠진 경우 보강)
+  board.addEventListener('touchmove', e => { if (pathDraw.active && e.cancelable) e.preventDefault(); }, { passive: false });
 
   // 경로 이동이 실행된 직후의 click 은 셀 핸들러에 도달하지 못하게 캡처 단계에서 차단
   board.addEventListener('click', e => {
