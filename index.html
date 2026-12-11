@@ -2115,7 +2115,12 @@ function resetModalQueue() {
 }
 
 function endGameToStats() {
-  if (online.inBattle) onlineLeaveBattle();   // [v28]
+  if (online.inBattle) {   // [v28] 온라인: 방을 떠난다고 서버에 알린 뒤 연결 정리 (상대는 재경기 불가 안내를 받는다)
+    if (battle.gameOver && online.ws && online.ws.readyState === 1) {
+      try { online.ws.send(JSON.stringify({ t: 'LEAVE' })); } catch (e) { /* ignore */ }
+    }
+    onlineLeaveBattle();
+  }
   document.getElementById('resultModal').style.display = 'none';
   uiBusy = false;
   renderStats();
@@ -2125,6 +2130,13 @@ function endGameToStats() {
 }
 
 function rematchBattle() {
+  if (online.inBattle) {   // [v28] 온라인 재경기: 양쪽이 모두 눌러야 같은 편성으로 다시 시작 (결과 모달은 유지)
+    if (online.opponentLeft || online.rematchSent) return;
+    online.rematchSent = true;
+    onlineSend({ t: 'REMATCH_REQUEST' });
+    onlineUpdateRematchBtn();
+    return;
+  }
   // 같은 편성(1P)과 같은 적 프리셋(2P)으로 처음 상태부터 재시작
   document.getElementById('resultModal').style.display = 'none';
   uiBusy = false;
@@ -2186,6 +2198,14 @@ function registerUnitStats(unit) {
 function renderStats() {
   const res = battle.result;
   document.getElementById('statsResult').textContent = res ? `${res.title} — ${res.plain}` : '';
+
+  // [v28] 온라인: 내 쪽이 왼쪽에 오고 (나)/(상대) 표기를 내 좌석에 맞춘다
+  const seat = battle.onlineSeat || 0;
+  [1, 2].forEach(o => {
+    const col = document.querySelector(`.stats-col.p${o}`);
+    col.querySelector('.stats-col-title').textContent = seat ? `${o}P (${o === seat ? '나' : '상대'})` : (o === 1 ? '1P (나)' : '2P (상대)');
+    col.style.order = (seat === 2) ? (o === 2 ? '0' : '1') : '';
+  });
 
   [1, 2].forEach(owner => {
     const listEl = document.getElementById('statsListP' + owner);
@@ -2314,6 +2334,7 @@ function easeInOut(t) { return 0.5 - Math.cos(Math.PI * t) / 2; }
 
 /* [v22] 제자리 선회 모션 (수동 차체 선회용) */
 function animateHullTurn(unit, fromDir, toDir, onDone) {
+  fromDir = viewDir(fromDir); toDir = viewDir(toDir);   // [v28] 화면 방향 기준으로 회전 연출
   const boardEl = document.getElementById('board');
   const cell = boardEl.children[unit.r * 10 + unit.c];
   const el = cell ? cell.querySelector('.unit') : null;
@@ -2359,15 +2380,16 @@ function animateUnitAlongPath(path, onDone, startDir) {
       ((path[i + 1].r - path[i].r) !== (path[i].r - path[i - 1].r) ||
        (path[i + 1].c - path[i].c) !== (path[i].c - path[i - 1].c));
     if (i === path.length - 1 || turns) {
-      runs.push({ from: corners[startIdx], to: corners[i], cells: i - startIdx, dir: stepDir(path[startIdx], path[startIdx + 1]) });
+      runs.push({ from: corners[startIdx], to: corners[i], cells: i - startIdx, dir: viewDir(stepDir(path[startIdx], path[startIdx + 1])) });
       startIdx = i;
     }
   }
 
   // 위상(phase) 구성: [제자리 선회] → 직진 → [제자리 선회] → 직진 …
-  const vis = startDir ? prepareTurnVisual(el, startDir) : null;
-  let curDir = startDir;
-  let curAngle = startDir ? HULL_ANGLE[startDir] : 0;
+  const viewStart = startDir ? viewDir(startDir) : startDir;   // [v28] 화면 방향 기준
+  const vis = viewStart ? prepareTurnVisual(el, viewStart) : null;
+  let curDir = viewStart;
+  let curAngle = viewStart ? HULL_ANGLE[viewStart] : 0;
   if (vis) vis.set(curAngle);
 
   const phases = [];
@@ -2462,15 +2484,30 @@ function startGameFromIntro() {
    흐름: 편성 화면 → 로비(방 만들기/코드 입장) → 대기실 → 두 명이 모이면 편성 자동 전송·준비 완료 → 전투 시작(MATCH_START)
    서버: online/ 폴더의 Cloudflare Worker. 서버 주소는 아래 상수 또는 주소창 ?server=https://... 로 지정.
    ============================================================================ */
-const ONLINE_RULES_VERSION = 1;
+const ONLINE_RULES_VERSION = 2;   // 서버 RULES_VERSION과 같아야 한다 (사격·승패·재경기 추가로 1 → 2)
 const ONLINE_SERVER_URL = 'https://armor-chess-1946.stephen-shin.workers.dev';
 const ONLINE_TOKEN_KEY = 'armorChess1946.online.token';
+
+/* ---- [v28] 2P 화면 180° 회전 (온라인 전투 전용) ----
+   서버·규칙·저장 데이터의 좌표는 항상 기준 좌표(1P 하단 r=8~9, 2P 상단 r=0~1)이고, 회전은 화면 표시·입력에서만 한다.
+   보드 DOM 순서는 기준 좌표(r*10+c) 그대로 두고 CSS order로 화면 위치만 바꾼다 → 기존 board.children[r*10+c] 코드가 그대로 맞는다. */
+function viewFlip() { return !!(online && online.inBattle && online.seat === 2); }
+function toView(r, c) { return viewFlip() ? { r: 9 - r, c: 9 - c } : { r, c }; }
+function toModel(r, c) { return toView(r, c); }   // 180° 회전은 자기 자신이 역변환
+function viewDir(d) { return viewFlip() ? ({ N: 'S', S: 'N', E: 'W', W: 'E' })[d] : d; }
+/* 서버 로그의 좌표·방향 토큰(⟦p:r,c⟧ / ⟦d:N⟧)을 내 화면 기준 표기로 바꾼다 */
+function onlineFmtLog(t) {
+  return String(t)
+    .replace(/⟦p:(\d+),(\d+)⟧/g, (m, r, c) => { const v = toView(+r, +c); return `(${v.r + 1}행, ${v.c + 1}열)`; })
+    .replace(/⟦d:([NESW])⟧/g, (m, d) => DIR_LABEL[viewDir(d)]);
+}
 
 let onlinePendingDeck = null;   // 편성 화면에서 가져온 참가 편성 { sourceSeat, nation, commanderIndex, units:[{tankId,r,c}] }
 let online = {
   active: false, leaving: false, ws: null, code: null, seat: 0, room: null,
   joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null,
-  inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false
+  inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false,
+  rotateAnswered: false, rematch: { 1: false, 2: false }, rematchSent: false, opponentLeft: false
 };
 
 function onlineServerUrl() {
@@ -2568,7 +2605,8 @@ function onlineJoinRoom() {
 function onlineEnter(code) {
   online = { active: true, leaving: false, ws: null, code, seat: 0, room: null,
              joined: false, submitted: false, tries: 0, reconnectTimer: null, matchUnits: null,
-             inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false };
+             inBattle: false, seq: 0, diceOpen: false, spin: null, spinStart: 0, rollSent: false,
+             rotateAnswered: false, rematch: { 1: false, 2: false }, rematchSent: false, opponentLeft: false };
   onlineConnect();
 }
 
@@ -2653,8 +2691,19 @@ function onlineHandle(m) {
       onlineApplyRoom();
       break;
     case 'OPPONENT_LEFT':
+      if (m.afterResult) {   // 전투가 끝난 뒤 상대가 나감: 재경기만 막는다
+        online.opponentLeft = true;
+        onlineUpdateRematchBtn();
+        if (online.inBattle) addLog('⚠️ 상대가 방을 나갔습니다. 재경기를 할 수 없습니다.');
+        break;
+      }
       online.submitted = false;
       showInfoModal('🌐 안내', '상대가 방을 나갔습니다.');
+      break;
+    case 'REMATCH_UPDATE':
+      online.rematch = m.rematch || { 1: false, 2: false };
+      if (!online.rematch[online.seat]) online.rematchSent = false;
+      onlineUpdateRematchBtn();
       break;
     case 'OPPONENT_DISCONNECTED':
       onlineHint('⚠️ 상대 연결 끊김 (최대 2분 대기)');
@@ -2680,13 +2729,16 @@ function onlineHandle(m) {
     case 'GAME_OVER':
       onlineEnqueue(async () => {
         const r = m.result || {};
+        if (m.state && m.state.units) onlineApplySnapshot(m.state);   // 기권·끊김 종료도 최종 상태·통계를 맞춘다
         battle.gameOver = true;
+        closeOnlineDice();
+        if (m.state && m.state.units) onlineRefreshUi();
         const win = r.winner === online.seat;
         const title = r.title || (r.winner ? (win ? '🏆 승리!' : '💥 패배') : '무승부');
         const reasons = { forfeit: '상대가 전투를 포기했습니다.', leave: '상대가 전투를 떠났습니다.', disconnect: '상대의 연결이 끊겼습니다.' };
         const plain = r.plain || reasons[r.reason] || '';
         battle.result = { title, plain };
-        if (online.inBattle) showResultModal(title, plain);
+        if (online.inBattle) { onlineUpdateRematchBtn(); showResultModal(title, plain); }
         else showInfoModal(title, plain);
       });
       break;
@@ -2701,6 +2753,12 @@ function onlineHandle(m) {
         onlineFail(ONLINE_ERRORS[m.code]);
       } else if (online.inBattle && m.message && m.code !== 'NOT_YOUR_TURN') {
         showInfoModal('🚫 안내', m.message);
+        onlineEnqueue(async () => {   // 거절된 요청 후 판정 모달·선회창·버튼 상태를 서버 기준으로 복구
+          closeOnlineDice();
+          online.rotateAnswered = false;
+          if (online.lastState) onlineApplySnapshot(online.lastState);
+          onlineRefreshUi();
+        });
       }
       break;
   }
@@ -2712,6 +2770,12 @@ function onlineApplyRoom() {
   if (!room) return;
   const me = online.seat;
   const myReady = !!(room.seats[me] && room.seats[me].ready);
+  if (online.inBattle) {   // 전투·결과 단계: 상대 퇴장·재경기 요청 상태 반영
+    const opp = me === 1 ? 2 : 1;
+    online.opponentLeft = !!(room.seats[opp] && room.seats[opp].left);
+    if (room.rematch) online.rematch = room.rematch;
+    onlineUpdateRematchBtn();
+  }
 
   if (!online.inBattle && !document.getElementById('screen-online-room').classList.contains('active')) showScreen('screen-online-room');
   document.getElementById('onlineRoomCode').textContent = online.code;
@@ -2755,7 +2819,7 @@ function onlineApplyRoom() {
 }
 
 /* ============================================================================
-   [v28] 온라인 전투 진행 (이동·선회·턴 종료·지휘관 능력·소련 이동 주사위) — 서버가 규칙·주사위를 판정한다.
+   [v28] 온라인 전투 진행 (이동·선회·사격·피해·격파·승패·통계·경전차 비상 회피/선회·지휘관 능력·소련 이동 주사위·재경기) — 서버가 규칙·주사위를 판정한다.
    서버는 EVENTS{ events, state }를 보낸다: events로 연출(이동/선회/주사위/로그)을 재생한 뒤 state(전체 상태)로 화면을 맞춘다.
    ============================================================================ */
 function onlineSend(obj) {
@@ -2790,11 +2854,23 @@ function onlineApplySnapshot(st) {
   battle.abilityPhase = st.abilityPhase; battle.buffedUnitId = st.buffedUnitId; battle.germanBonusActive = st.germanBonusActive;
   battle.onlinePending = st.pending;
   battle.gameOver = st.gameOver;
-  battle.evasionUnitId = null; battle.evasionRotateUnitId = null;
-  battle.units.forEach(u => { if (!battle.stats[u.id]) registerUnitStats(u); });
+  online.lastState = st;   // 서버가 요청을 거절했을 때 화면 상태를 되돌리는 데 사용
+  battle.stats = {};   // 통계는 서버가 기록한다 (사격·피해·격파·도탄·받은 피해)
+  Object.values(st.stats || {}).forEach(x => {
+    const tpl = TANK_DB.find(t => t.id === x.tankId);
+    battle.stats[x.id] = Object.assign({}, x, { illust: tpl ? tpl.illust : undefined });
+  });
+  if (st.result) battle.result = { title: st.result.title, plain: st.result.plain };
   if (st.currentPlayer !== prevCur || !battle.units.some(u => u.id === battle.selectedUnitId)) {
     battle.selectedUnitId = null; battle.attackMode = false;
   }
+  // 경전차 비상 회피/비상 선회: 내 차례의 대기 상태일 때만 조작 UI를 연다
+  const pd = st.pending;
+  const mine = !!pd && pd.seat === online.seat && !st.gameOver;
+  battle.evasionUnitId = (mine && pd.kind === 'EVASION') ? pd.unitId : null;
+  battle.evasionRotateUnitId = (mine && pd.kind === 'EVASION_ROTATE') ? pd.unitId : null;
+  if (!(mine && pd.kind === 'EVASION_ROTATE')) online.rotateAnswered = false;
+  if (battle.evasionUnitId) { battle.selectedUnitId = battle.evasionUnitId; battle.attackMode = false; }
 }
 
 function onlineRefreshUi() {
@@ -2805,18 +2881,25 @@ function onlineRefreshUi() {
 }
 
 function onlineStartBattle(m) {
-  if (online.inBattle) {   // 이미 전투 화면: 상태만 맞춘다
+  if (online.inBattle && !m.rematch) {   // 이미 전투 화면: 상태만 맞춘다
     onlineEnqueue(async () => { onlineApplySnapshot(m.state); onlineRefreshUi(); });
     return;
   }
-  online.inBattle = true;
+  online.inBattle = true;   // (재경기도 여기로 들어와 처음 상태부터 다시 시작한다)
   online.seq = m.seq || 0;
+  online.rotateAnswered = false; online.opponentLeft = false; online.rematchSent = false;
+  online.rematch = { 1: false, 2: false };
+  online.rollSent = false;
+  closeOnlineDice();
   resetModalQueue();
   setActionLock(false);
   ['diceModal', 'hullDirModal', 'abortConfirmModal'].forEach(id => { document.getElementById(id).style.display = 'none'; });
-  document.getElementById('btnRematch').style.display = 'none';   // 온라인 재경기는 추후 지원
+  const rb = document.getElementById('btnRematch');   // [v28] 온라인 재경기: 양쪽이 모두 눌러야 시작
+  rb.style.display = ''; rb.disabled = false; rb.textContent = '재경기';
+  battle.onlineSeat = online.seat;
   battle.stats = {}; battle.units = []; battle.gameOver = false; battle.pendingDice = null; battle.animating = false;
   battle.selectedUnitId = null; battle.attackMode = false; battle.result = null; battle.onlinePending = null;
+  battle.evasionUnitId = null; battle.evasionRotateUnitId = null;
   document.getElementById('battleLog').innerHTML = '';
   showScreen('screen-battle');
   onlineEnqueue(async () => {
@@ -2824,6 +2907,18 @@ function onlineStartBattle(m) {
     onlineApplySnapshot(m.state);
     onlineRefreshUi();
   });
+}
+
+/* 결과 모달의 [재경기] 버튼 상태 (내가 요청함 / 상대가 요청함 / 상대가 나감) */
+function onlineUpdateRematchBtn() {
+  const b = document.getElementById('btnRematch');
+  if (!b || !online.inBattle) return;
+  const opp = online.seat === 1 ? 2 : 1;
+  const rm = online.rematch || {};
+  if (online.opponentLeft) { b.textContent = '재경기 불가'; b.disabled = true; }
+  else if (online.rematchSent || rm[online.seat]) { b.textContent = '상대 대기 중…'; b.disabled = true; }
+  else if (rm[opp]) { b.textContent = '재경기 (상대 요청)'; b.disabled = false; }
+  else { b.textContent = '재경기'; b.disabled = false; }
 }
 
 function onlineLeaveBattle() {
@@ -2844,7 +2939,12 @@ function onlineApplyButtonState() {
 
 /* 서버 이벤트 1개를 연출로 재생 */
 async function onlineEvent(ev, state) {
-  if (ev.k === 'log') { addLog(ev.text); return; }
+  if (ev.k === 'log') { addLog(onlineFmtLog(ev.text)); return; }
+  if (ev.k === 'destroyed') {   // 전차 파괴 안내는 양쪽 모두에게 표시
+    if (online.diceOpen) closeOnlineDice();
+    showInfoModal('🔥 전차 파괴', `${josaIGa(ev.name)} 파괴되었습니다`);
+    return;
+  }
   const unit = battle.units.find(u => u.id === ev.unitId);
   if (ev.k === 'move' && unit) {
     await new Promise(res => {
@@ -2908,11 +3008,22 @@ function closeOnlineDice() {
 /* 내 차례의 판정이 서버에서 대기 중이면 모달을 띄운다 (굴리기 / 내구도 -1 이동 선택) */
 function onlineSyncPending() {
   const p = battle.onlinePending;
-  if (!p || p.seat !== online.seat || battle.gameOver) { if (online.diceOpen) closeOnlineDice(); return; }
+  const mineP = !!p && p.seat === online.seat && !battle.gameOver;
+  if (mineP && p.kind === 'EVASION_ROTATE') {   // 비상 회피 직후 비상 선회창 (기동 소모 없음)
+    if (online.diceOpen) closeOnlineDice();
+    if (!online.rotateAnswered && document.getElementById('hullDirModal').style.display !== 'flex') openHullDirModal(true);
+    return;
+  }
+  if (!mineP || p.kind === 'EVASION') { if (online.diceOpen) closeOnlineDice(); return; }
+
   const unit = battle.units.find(u => u.id === (p.unitId || p.targetId));
+  const atk = battle.units.find(u => u.id === p.attackerId);
+  const tgt = battle.units.find(u => u.id === p.targetId);
   const btn = document.getElementById('btnDiceAction');
   const sec = document.getElementById('btnDiceSecondary');
   const info = document.getElementById('diceCalcInfo');
+  const hint = `<span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
+  const readyRoll = (label) => { btn.textContent = label; btn.disabled = false; btn.onclick = onlineRollClick; online.rollSent = false; };
 
   if (p.kind === 'SOV_ROLL' || p.kind === 'HEAL_ROLL') {
     const sov = p.kind === 'SOV_ROLL';
@@ -2920,12 +3031,9 @@ function onlineSyncPending() {
       sov ? `[${unit ? unit.name : ''}]이(가) 이동하려 합니다. 주사위를 굴리세요!`
           : `[${unit ? unit.name : ''}] (현재 HP ${unit ? unit.hp : '-'}/${unit ? unit.maxHp : '-'}) — D3 주사위(1·1·2·2·3·3)를 굴려 내구도를 회복합니다!`);
     info.innerHTML = sov
-      ? `<strong>3 이상</strong>: 패널티 없이 이동<br><strong>2 이하</strong>: 내구도 -1을 감수하고 이동 (선택)<br><span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`
-      : `주사위 눈 구성: <strong>1 두 개, 2 두 개, 3 두 개</strong><br><span style="color:var(--text-muted); font-size:0.76rem;">주사위 아이콘이나 아래 버튼을 클릭해 굴리세요!</span>`;
-    btn.textContent = sov ? '🎲 이동 주사위 굴리기' : '🎲 D3 주사위 굴리기';
-    btn.disabled = false;
-    btn.onclick = onlineRollClick;
-    online.rollSent = false;
+      ? `<strong>3 이상</strong>: 패널티 없이 이동<br><strong>2 이하</strong>: 내구도 -1을 감수하고 이동 (선택)<br>${hint}`
+      : `주사위 눈 구성: <strong>1 두 개, 2 두 개, 3 두 개</strong><br>${hint}`;
+    readyRoll(sov ? '🎲 이동 주사위 굴리기' : '🎲 D3 주사위 굴리기');
     return;
   }
 
@@ -2933,6 +3041,7 @@ function onlineSyncPending() {
     const canPay = unit && unit.hp > 1;
     onlineOpenDiceModal('🇷🇺 이동 판정 (소련)',
       p.dv ? `[${unit.name}] 이동 주사위: ${p.dv}` : `[${unit.name}]은(는) 이번 턴 이동 주사위가 실패한 상태입니다.`);
+    battle.pendingDice.rolled = true;
     if (p.dv) document.getElementById('diceBox').textContent = DICE_FACES[p.dv - 1];
     info.innerHTML = `<div class="dice-outcome" style="color:#f5c97b;">⚠️ 내구도 -1과 기동 -${MOVE_COST[unit.type] || 4}을 감수하면 이동할 수 있습니다.</div>` +
       (canPay ? '' : `<div style="color:#f5887f; font-size:0.78rem; margin-top:4px;">내구도가 1이라 패널티 이동을 선택할 수 없습니다.</div>`);
@@ -2943,19 +3052,78 @@ function onlineSyncPending() {
     sec.disabled = false;
     sec.style.display = 'block';
     sec.onclick = () => { btn.disabled = true; sec.disabled = true; onlineSend({ t: 'MOVE_CHOICE', pay: false }); };
+    return;
+  }
+
+  if (p.kind === 'TD_DODGE_ROLL' && atk && tgt) {   // 구축전차 회피 판정
+    onlineOpenDiceModal('🎲 회피 판정 (구축전차)', `[${tgt.name}]이(가) 사격을 회피하려 합니다. (적: ${tgt.owner}P)`);
+    info.innerHTML = `회피 주사위가 <strong>5 또는 6</strong>이면 사격이 빗나갑니다.<br>1~4이면 이어서 관통 판정 주사위를 굴립니다.<br>${hint}`;
+    readyRoll('🎲 회피 판정 굴리기');
+    return;
+  }
+
+  if (p.kind === 'PEN_ROLL' && atk && tgt) {   // 관통 판정: 피해 = 관통 + 주사위 + 1 - 장갑
+    const asp = getHitAspect(atk, tgt);
+    const needed = asp.armor - atk.pen;
+    const minDmg = atk.pen + 2 - asp.armor, maxDmg = atk.pen + 7 - asp.armor;
+    const cmp = atk.pen > asp.armor ? '>' : (atk.pen === asp.armor ? '=' : '<');
+    const cond = needed <= 1
+      ? `어떤 눈이 나와도 관통 성공 (예상 피해 <strong>${minDmg}~${maxDmg}</strong>)`
+      : `관통 성공 조건: <strong>주사위 눈 ${needed} 이상</strong> 필요 (예상 피해 ${minDmg > 0 ? minDmg : 1}~${maxDmg}, 미달 시 도탄)`;
+    onlineOpenDiceModal('🎲 관통 판정 주사위', `[${atk.name}] 관통(${atk.pen}) ${cmp} [${tgt.name}] ${asp.side}장갑(${asp.armor})`);
+    info.innerHTML = (p.dodgeDv ? `<div style="color:#7bc0f5;">🎯 회피 주사위 ${p.dodgeDv}: 회피 실패!</div>` : '') +
+      `피해 계산식: <strong>관통(${atk.pen}) + 주사위 + 1 - 장갑(${asp.armor})</strong><br>${cond}<br>${hint}`;
+    readyRoll('🎲 주사위 굴리기');
+    return;
+  }
+
+  if (p.kind === 'SHOT_CHOICE') {   // 사격 결과: 연속 사격 / 결과 확인 선택
+    onlineOpenDiceModal(p.missed ? '🎲 회피 판정 (구축전차)' : '🎲 관통 판정 주사위',
+      atk && tgt ? (p.missed ? `[${atk.name}] → [${tgt.name}]` : `[${atk.name}] 관통(${p.pen}) → [${tgt.name}] ${p.side}장갑(${p.armor})`) : '');
+    battle.pendingDice.rolled = true;
+    document.getElementById('diceBox').textContent = DICE_FACES[(p.missed ? p.dodgeDv : p.dv) - 1];
+    info.innerHTML = p.missed
+      ? `회피 주사위: <strong>${p.dodgeDv}</strong><div class="dice-outcome" style="color:#f5c97b;">💨 회피 성공! 사격이 빗나갑니다.</div>`
+      : `계산: 관통 <strong>${p.pen}</strong> + 주사위 <strong>${p.dv}</strong> + 1 - 장갑 <strong>${p.armor}</strong> = <strong>${p.raw}</strong>` +
+        (p.dmg > 0
+          ? `<div class="dice-outcome" style="color:#7bc0f5;">💥 관통 성공! 적 전차에 ${p.dmg} 피해!</div>`
+          : `<div class="dice-outcome" style="color:#f5887f;">🛡️ 도탄 발생! (피해 0)</div>`);
+    btn.disabled = false; sec.disabled = false; sec.style.display = 'none';
+    online.rollSent = false;
+    const send = (action) => onlineSend({ t: 'SHOT_CHOICE', action });
+    const doEnd = () => { btn.disabled = true; sec.disabled = true; send('end'); };
+    const doChain = () => {   // 같은 대상에게 바로 다음 판정 주사위를 굴린다
+      btn.disabled = true; sec.disabled = true; sec.style.display = 'none';
+      btn.textContent = '주사위 굴리는 중...';
+      onlineStartSpin();
+      send('chain');
+    };
+    if (p.opt === 'chain') {
+      btn.textContent = '🔫 연속 사격'; btn.onclick = doChain;
+    } else if (p.opt === 'extend') {
+      btn.textContent = '🔫 같은 대상 연속 사격 (2발 더)'; btn.onclick = doChain;
+      sec.textContent = '결과 확인 (다른 대상 선택 가능)'; sec.style.display = 'block'; sec.onclick = doEnd;
+    } else {
+      btn.textContent = '결과 확인'; btn.onclick = doEnd;
+    }
   }
 }
 
-function onlineRollClick() {
-  if (online.rollSent) return;
-  online.rollSent = true;
-  const btn = document.getElementById('btnDiceAction');
+function onlineStartSpin() {
   const box = document.getElementById('diceBox');
-  btn.disabled = true; btn.textContent = '주사위 굴리는 중...';
   box.classList.add('rolling');
   online.spinStart = Date.now();
   clearInterval(online.spin);
   online.spin = setInterval(() => { box.textContent = DICE_FACES[Math.floor(Math.random() * 6)]; }, 65);
+}
+
+function onlineRollClick() {
+  const pd = battle.onlinePending;
+  if (online.rollSent || !pd || !/_ROLL$/.test(pd.kind)) return;   // 굴림 단계가 아니면 무시 (주사위 아이콘 클릭 등)
+  online.rollSent = true;
+  const btn = document.getElementById('btnDiceAction');
+  btn.disabled = true; btn.textContent = '주사위 굴리는 중...';
+  onlineStartSpin();
   onlineSend({ t: 'DICE_ROLL_REQ' });
 }
 
@@ -2970,9 +3138,21 @@ async function onlineDiceEvent(ev, state) {
   box.classList.remove('rolling');
   box.textContent = DICE_FACES[ev.value - 1];
   const info = document.getElementById('diceCalcInfo');
-  if (ev.mode === 'USA_HEAL') info.innerHTML = `D3 주사위 결과: <strong>+${ev.value}</strong> 회복!`;
-  else info.innerHTML = `이동 주사위: <strong>${ev.value}</strong><div class="dice-outcome" style="color:${ev.value >= 3 ? '#7bc0f5' : '#f5c97b'};">${ev.value >= 3 ? '✅ 패널티 없이 이동합니다.' : '⚠️ 내구도 -1을 감수하면 이동할 수 있습니다.'}</div>`;
-  await new Promise(r => setTimeout(r, 1000));
+  const out = (color, text) => `<div class="dice-outcome" style="color:${color};">${text}</div>`;
+  if (ev.mode === 'USA_HEAL') {
+    info.innerHTML = `D3 주사위 결과: <strong>+${ev.value}</strong> 회복!`;
+  } else if (ev.mode === 'TD_DODGE') {
+    info.innerHTML = `회피 주사위: <strong>${ev.value}</strong>` + (ev.value >= 5
+      ? out('#f5c97b', '💨 회피 성공! 사격이 빗나갑니다.')
+      : out('#7bc0f5', '🎯 회피 실패! 관통 판정으로 진행합니다.'));
+  } else if (ev.mode === 'PEN') {
+    info.innerHTML = `계산: 관통 <strong>${ev.pen}</strong> + 주사위 <strong>${ev.value}</strong> + 1 - 장갑 <strong>${ev.armor}</strong> = <strong>${ev.raw}</strong>` +
+      (ev.raw > 0 ? out('#7bc0f5', `💥 관통 성공! 적 전차에 ${ev.raw} 피해!`) : out('#f5887f', '🛡️ 도탄 발생! (피해 0)'));
+  } else {
+    info.innerHTML = `이동 주사위: <strong>${ev.value}</strong>` + (ev.value >= 3
+      ? out('#7bc0f5', '✅ 패널티 없이 이동합니다.') : out('#f5c97b', '⚠️ 내구도 -1을 감수하면 이동할 수 있습니다.'));
+  }
+  await new Promise(r => setTimeout(r, ev.mode === 'TD_DODGE' ? 1200 : 1000));
   const keep = state.pending && state.pending.seat === online.seat;
   if (!keep) closeOnlineDice();
 }
@@ -3414,6 +3594,7 @@ function applyDeckToBattle() {
    ============================================================================ */
 function initBattle() {
   document.getElementById('btnRematch').style.display = '';
+  battle.onlineSeat = 0;   // [v28] 연습 모드
   battle.turn = 1;
   battle.playerTurnCount = { 1: 0, 2: 0 };
   battle.currentPlayer = 1;
@@ -3559,7 +3740,9 @@ function getUsaRangeCells(cmd) {
 function skipCommanderAbility() {
   if (battle.animating) return;
   if (online.inBattle) {
-    if (battle.abilityPhase && battle.currentPlayer === online.seat) onlineSend({ t: 'ABILITY_SKIP' });
+    if (battle.currentPlayer !== online.seat) return;
+    if (battle.abilityPhase) onlineSend({ t: 'ABILITY_SKIP' });
+    else if (battle.evasionUnitId) onlineSend({ t: 'EVASION_SKIP' });
     return;
   }
   if (battle.evasionUnitId) {   // [v21] 비상 회피 기동 건너뛰기
@@ -3857,11 +4040,13 @@ function renderBoard() {
     }
   }
 
+  const flipView = viewFlip();
   for (let r = 0; r < 10; r++) {
     for (let c = 0; c < 10; c++) {
       const cell = document.createElement('div');
       const isLight = (r + c) % 2 === 0;
       cell.className = `cell ${isLight ? 'light' : 'dark'}`;
+      if (flipView) cell.style.order = String((9 - r) * 10 + (9 - c));   // [v28] 2P: 화면 위치만 180° 회전
 
       if (!battle.animating && selectedUnit && selectedUnit.r === r && selectedUnit.c === c) {
         cell.classList.add('selected');
@@ -3887,11 +4072,11 @@ function renderBoard() {
         const uDiv = document.createElement('div');
         const cmdCls = unit.isCommander ? 'commander' : '';
         const buffCls = (battle.buffedUnitId === unit.id) ? 'buffed' : '';
-        uDiv.className = `unit p${unit.owner} hull-${unit.hullDir} ${cmdCls} ${buffCls}`;
+        uDiv.className = `unit p${unit.owner} hull-${viewDir(unit.hullDir)} ${cmdCls} ${buffCls}`;
         uDiv.innerHTML = `
           ${unit.isCommander ? '<span class="cmd-crown">👑</span>' : ''}
           ${battle.buffedUnitId === unit.id ? '<span class="buff-badge">⚡</span>' : ''}
-          <span class="mark-rot" style="transform: rotate(${HULL_ANGLE[unit.hullDir] - 180}deg);">${getClassMarkSvg(unit.type, 22)}</span>
+          <span class="mark-rot" style="transform: rotate(${HULL_ANGLE[viewDir(unit.hullDir)] - 180}deg);">${getClassMarkSvg(unit.type, 22)}</span>
         `;
         cell.appendChild(uDiv);
       }
@@ -4034,7 +4219,10 @@ function pathHasHomewardStep(unit, path) {
 /* 이동 진입점: 소련 전차의 일반 이동(아군 진영 방향 구간 없음)은 먼저 이동 주사위를 굴린다 */
 function executeMove(unit, r, c, isEvasion = false, pathOverride = null) {
   const path = pathOverride || getMovePath(unit, r, c);
-  if (online.inBattle) { onlineSend({ t: 'UNIT_MOVE', unitId: unit.id, path }); return; }   // [v28] 온라인: 서버가 판정
+  if (online.inBattle) {   // [v28] 온라인: 서버가 판정 (비상 회피는 별도 메시지)
+    onlineSend(isEvasion ? { t: 'EVASION_MOVE', path } : { t: 'UNIT_MOVE', unitId: unit.id, path });
+    return;
+  }
   if (!isEvasion && unit.nation === '소련' && !pathHasHomewardStep(unit, path)) {
     if (unit.sovFailed) {   // 이번 턴 이미 2 이하가 나왔던 전차: 주사위 없이 내구도 -1 이동 여부를 다시 묻는다
       openSovietRetryPrompt(unit, r, c, path);
@@ -4224,12 +4412,12 @@ function openHullDirModal(evasionMode = false) {
   const costText = evasionMode ? '비상 선회: 기동 포인트 소모 없음' : '기동 포인트 1 소모';
   // [v27] 3줄: 현재 차체 정면 / 안내 / (기동 포인트 소모)
   document.getElementById('hullDirSubText').textContent =
-    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[unit.hullDir]}\n변경할 방향을 선택하세요.\n(${costText})`;
+    `[${unit.name}] 현재 차체 정면: ${DIR_LABEL[viewDir(unit.hullDir)]}\n변경할 방향을 선택하세요.\n(${costText})`;
   document.getElementById('hullDirCancelBtn').textContent = evasionMode ? '선회하지 않음' : '취소 (이전으로 돌아가기)';
 
   DIR_ORDER.forEach(d => {
     const btn = document.getElementById('dirBtn' + d);
-    if (d === unit.hullDir) {
+    if (d === viewDir(unit.hullDir)) {
       btn.classList.add('current-dir');
       btn.disabled = true;
     } else {
@@ -4243,6 +4431,14 @@ function openHullDirModal(evasionMode = false) {
 
 function closeHullDirModal() {
   document.getElementById('hullDirModal').style.display = 'none';
+  if (online.inBattle) {   // [v28] 온라인: 비상 선회를 하지 않고 닫으면 서버에 알린다
+    if (battle.evasionRotateUnitId && !online.rotateAnswered) {
+      online.rotateAnswered = true;
+      battle.evasionRotateUnitId = null;
+      onlineSend({ t: 'EVASION_ROTATE_SKIP' });
+    }
+    return;
+  }
   if (battle.evasionRotateUnitId) {   // [v26] 비상 선회를 하지 않고 닫음
     const u = battle.units.find(x => x.id === battle.evasionRotateUnitId);
     battle.evasionRotateUnitId = null;
@@ -4254,10 +4450,15 @@ function closeHullDirModal() {
 }
 
 function confirmHullRotate(newDir) {
-  if (online.inBattle) {   // [v28] 온라인: 서버가 판정
-    const ou = battle.units.find(u => u.id === battle.selectedUnitId);
-    closeHullDirModal();
-    if (ou && ou.hullDir !== newDir) onlineSend({ t: 'UNIT_ROTATE', unitId: ou.id, dir: newDir });
+  if (online.inBattle) {   // [v28] 온라인: 서버가 판정 (눌린 화면 방향을 기준 방향으로 되돌려 전송)
+    const evId = battle.evasionRotateUnitId;
+    const ou = battle.units.find(u => u.id === (evId || battle.selectedUnitId));
+    document.getElementById('hullDirModal').style.display = 'none';
+    if (!ou) return;
+    const dir = viewDir(newDir);
+    if (ou.hullDir === dir) return;
+    if (evId) { online.rotateAnswered = true; battle.evasionRotateUnitId = null; }
+    onlineSend({ t: 'UNIT_ROTATE', unitId: ou.id, dir });
     return;
   }
   const freeRotate = !!battle.evasionRotateUnitId;   // [v26] 비상 회피 직후 비상 선회: 기동 포인트 소모 없음
@@ -4322,6 +4523,12 @@ function openUsaHealDiceModal(targetUnit) {
 }
 
 function initiateAttack(attacker, target) {
+  if (online.inBattle) {   // [v28] 온라인: 사거리·사선 검증과 모든 주사위 판정은 서버가 한다
+    battle.attackMode = false;
+    onlineSend({ t: 'ATTACK', attackerId: attacker.id, targetId: target.id });
+    renderBoard();
+    return;
+  }
   // [v22] 구축전차가 목표면 먼저 회피 판정(1d6): 5·6이면 사격이 자동으로 빗나감
   if (target.type === '구축전차') {
     openTdDodgeModal(attacker, target);
@@ -4670,7 +4877,6 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = f
 
 function toggleAttackMode() {
   if (battle.animating) return;
-  if (online.inBattle) { showInfoModal('🚧 준비 중', '온라인 전투의 사격은 다음 업데이트에서 지원됩니다.'); return; }
   const unit = battle.units.find(u => u.id === battle.selectedUnitId);
   if (!canUnitAttack(unit)) return;
   battle.attackMode = !battle.attackMode;
@@ -4765,6 +4971,10 @@ function updateHud() {
   document.getElementById('p2CmdName').textContent = cmd2 ? cmd2.name : '격파됨';
   document.getElementById('p2CmdBar').style.width = `${(c2Hp / c2Max) * 100}%`;
 
+  const mineSeat = online.inBattle ? online.seat : 0;   // [v28] 온라인: 내 지휘전차 표시에 (나)
+  document.querySelector('.player-stat.p1 .player-badge').textContent = `👑 1P 지휘전차${mineSeat === 1 ? ' (나)' : ''}`;
+  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P 지휘전차${mineSeat === 2 ? ' (나)' : ''} 👑`;
+
   document.getElementById('turnCounter').textContent = `TURN ${battle.turn} / ${battle.maxTurns}`;
   const ind = document.getElementById('turnIndicator');
   ind.textContent = `${battle.currentPlayer}P 턴`;
@@ -4824,7 +5034,8 @@ function updateDetailPanel() {
   const moveUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitMove(unit);
   const rotUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canRotateHullNow(unit);
   const atkUsable = !battle.animating && !battle.abilityPhase && !battle.evasionUnitId && canUnitAttack(unit);
-  const ownerTag = unit.owner === 1 ? '1P 아군' : '2P 적군';
+  const isMineUnit = online.inBattle ? unit.owner === online.seat : unit.owner === 1;   // [v28] 온라인은 내 좌석 기준
+  const ownerTag = `${unit.owner}P ${isMineUnit ? '아군' : '적군'}`;
   const ownerCls = unit.owner === 1 ? 'p1' : 'p2';
   const buffTag = (battle.buffedUnitId === unit.id) ? ' ⚡' : '';
   const illustContent = unit.illust
@@ -4942,7 +5153,7 @@ function boardCellFromEvent(e) {
   const c = Math.floor((e.clientX - x0) / cw);
   const r = Math.floor((e.clientY - y0) / ch);
   if (r < 0 || r > 9 || c < 0 || c > 9) return null;
-  return { r, c };
+  return toModel(r, c);   // [v28] 2P는 화면 칸 → 기준 좌표로 변환
 }
 
 function updatePathVisual() {
@@ -4957,7 +5168,7 @@ function updatePathVisual() {
     const el = board.children[p.r * 10 + p.c];
     if (!el) return;
     el.classList.add(i > pathDraw.maxSteps ? 'path-over' : 'path-cell');
-    const label = (i === cells.length - 1) ? `${i}${ARROW_OF_DIR[stepDir(cells[i - 1], p)]}` : String(i);
+    const label = (i === cells.length - 1) ? `${i}${ARROW_OF_DIR[viewDir(stepDir(cells[i - 1], p))]}` : String(i);
     el.setAttribute('data-label', label);
   });
 }

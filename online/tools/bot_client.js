@@ -2,7 +2,7 @@
    사용: 서버 실행 후  BASE=http://127.0.0.1:8787 node tools/bot_client.js */
 const BASE = process.env.BASE || 'http://127.0.0.1:8787';
 const WS = BASE.replace(/^http/, 'ws');
-const V = 1;
+const V = 2;
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? '  ✔ ' : '  ✘ ') + msg); if (!c) fails++; };
 const tok = () => Array.from({ length: 24 }, () => 'abcdef0123456789'[Math.floor(Math.random() * 16)]).join('');
@@ -122,6 +122,47 @@ const deFormation = (seat) => {
   await guest2.send({ t: 'FORFEIT' });
   const go = await host.wait('GAME_OVER');
   ok(go.result.winner === 1 && go.result.reason === 'forfeit', '기권 → 1P 승리');
+
+  console.log('6) 전투 종료 → 재경기 / 퇴장 (25턴 판정으로 종료)');
+  const hT = tok(), gT = tok();
+  const code2 = (await (await fetch(`${BASE}/api/rooms`, { method: 'POST', body: JSON.stringify({ token: hT }) })).json()).code;
+  const h2 = client(code2, hT); await h2.join(); await h2.wait('JOINED');
+  const g2 = client(code2, gT); await g2.join(); await g2.wait('JOINED');
+  await h2.send({ t: 'SET_FORMATION', formation: deFormation(1) });
+  await g2.send({ t: 'SET_FORMATION', formation: deFormation(2) });
+  await h2.send({ t: 'READY', ready: true }); await g2.send({ t: 'READY', ready: true });
+  const m1 = await h2.wait('MATCH_START'); await g2.wait('MATCH_START');
+  ok(!m1.rematch && m1.state.stats && Object.keys(m1.state.stats).length === 12, '전투 상태에 전차별 통계(12대) 포함');
+  await h2.send({ t: 'ATTACK', attackerId: 'u1_0', targetId: 'u2_0' });
+  ok((await h2.wait('ERROR')).code === 'INVALID_PHASE', '지휘관 능력 단계 중 사격 → 거부');
+  await h2.send({ t: 'ABILITY_SKIP' });
+  await h2.send({ t: 'ATTACK', attackerId: 'u1_0', targetId: 'u2_0' });
+  ok((await h2.wait('ERROR')).code === 'ILLEGAL_ACTION', '사선 밖 대상 사격 → ILLEGAL_ACTION');
+  for (let i = 0; i < 50; i++) {
+    await (i % 2 === 0 ? h2 : g2).send({ t: 'END_TURN' });
+    await new Promise(r => setTimeout(r, 70));
+  }
+  const over1 = await h2.wait('GAME_OVER', 5000), over2 = await g2.wait('GAME_OVER', 5000);
+  ok(over1.result.title && over1.state && over1.state.stats && over2.result.plain === over1.result.plain, '25턴 종료 → 양쪽에 GAME_OVER(결과+최종 상태·통계)');
+
+  await h2.send({ t: 'REMATCH_REQUEST' });
+  const ru = await g2.wait('REMATCH_UPDATE');
+  ok(ru.rematch[1] === true && ru.rematch[2] === false, '1P 재경기 요청 → 상대에게 알림');
+  await g2.send({ t: 'REMATCH_REQUEST' });
+  const rm1 = await h2.wait('MATCH_START'), rm2 = await g2.wait('MATCH_START');
+  ok(rm1.rematch === true && rm2.rematch === true && rm1.state.turn === 1 && rm1.state.currentPlayer === 1, '양쪽 요청 → 같은 편성으로 재경기 시작(TURN 1, 1P 선공)');
+  ok(rm1.units.length === 12 && rm1.seq > m1.seq && rm1.state.units.every(u => u.hp === u.maxHp), '유닛 초기화, seq 증가');
+  await h2.send({ t: 'REMATCH_REQUEST' });
+  ok((await h2.wait('ERROR')).code === 'INVALID_PHASE', '전투 중 재경기 요청 → 거부');
+
+  await h2.send({ t: 'FORFEIT' });
+  await g2.wait('GAME_OVER');
+  await g2.send({ t: 'REMATCH_REQUEST' });
+  const er = await g2.wait('ERROR');
+  ok(er.code === 'ILLEGAL_ACTION' && /나가/.test(er.message), '기권한 쪽은 방을 떠난 것으로 보고 재경기 불가');
+  await g2.send({ t: 'LEAVE' });
+  await g2.closed;
+  ok(true, '남은 쪽이 나가면 방 종료');
 
   console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');
   process.exit(fails ? 1 : 0);

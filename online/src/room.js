@@ -1,11 +1,12 @@
-/* Room Durable Object: 방 하나의 좌석·편성·준비·재접속을 관리한다. (전투 진행은 P3 이후) */
+/* Room Durable Object: 방 하나의 좌석·편성·준비·재접속·전투 진행·재경기를 관리한다. */
 import { DurableObject } from 'cloudflare:workers';
 import { RULES_VERSION, validateFormation, createUnits } from './rules.js';
 import { createBattle, beginBattle, applyAction } from './battle.js';
 
 // 서버 난수: 0..n-1 정수 (주사위 결과는 항상 서버가 정한다)
 const rng = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
-const ACTIONS = new Set(['UNIT_MOVE', 'UNIT_ROTATE', 'END_TURN', 'ABILITY_USE', 'ABILITY_SKIP', 'DICE_ROLL_REQ', 'MOVE_CHOICE']);
+const ACTIONS = new Set(['UNIT_MOVE', 'UNIT_ROTATE', 'END_TURN', 'ABILITY_USE', 'ABILITY_SKIP', 'DICE_ROLL_REQ', 'MOVE_CHOICE',
+  'ATTACK', 'SHOT_CHOICE', 'EVASION_MOVE', 'EVASION_SKIP', 'EVASION_ROTATE_SKIP']);
 
 const GRACE_MS = 120_000;            // 끊김 유예 시간
 const IDLE_TTL_MS = 30 * 60_000;     // 대기·편성 중 방치 시 만료
@@ -30,7 +31,7 @@ export class Room extends DurableObject {
     let next = room.expiresAt;
     for (const s of [1, 2]) {
       const seat = room.seats[s];
-      if (seat && !seat.connected && seat.disconnectedAt) next = Math.min(next, seat.disconnectedAt + GRACE_MS);
+      if (seat && !seat.left && !seat.connected && seat.disconnectedAt) next = Math.min(next, seat.disconnectedAt + GRACE_MS);
     }
     await this.ctx.storage.setAlarm(next);
   }
@@ -53,14 +54,16 @@ export class Room extends DurableObject {
     const seats = {};
     for (const s of [1, 2]) {
       const x = room.seats[s];
-      seats[s] = x ? { occupied: true, connected: x.connected, ready: x.ready, hasFormation: !!x.formation } : { occupied: false };
+      seats[s] = x ? { occupied: true, connected: x.connected, ready: x.ready, hasFormation: !!x.formation, left: !!x.left } : { occupied: false };
     }
     return {
       code: room.code, status: room.status, rulesVersion: RULES_VERSION, seats,
       myFormation: room.seats[seat] ? room.seats[seat].formation : null,
       units: room.status === 'BATTLE' || room.status === 'RESULT' ? room.units : undefined,
       battle: room.status === 'BATTLE' || room.status === 'RESULT' ? room.battle : undefined,
-      seq: room.seq || 0
+      seq: room.seq || 0,
+      rematch: room.rematch || { 1: false, 2: false },
+      result: room.result || null
     };
   }
 
@@ -120,6 +123,7 @@ export class Room extends DurableObject {
       case 'READY': return this.onReady(room, seat, m);
       case 'LEAVE': return this.onLeave(room, seat);
       case 'FORFEIT': return this.onForfeit(room, seat, 'forfeit');
+      case 'REMATCH_REQUEST': return this.onRematch(room, seat);
       default:
         if (ACTIONS.has(m.t)) return this.onAction(room, seat, m);
         ws.send(JSON.stringify({ t: 'ERROR', code: 'INVALID_PHASE' }));
@@ -132,6 +136,7 @@ export class Room extends DurableObject {
     if (typeof m.token !== 'string' || m.token.length < 16 || m.token.length > 64) return err('ROOM_NOT_FOUND');
 
     let seat = [1, 2].find(s => room.seats[s] && room.seats[s].token === m.token) || 0;
+    if (seat && room.seats[seat].left) return err('ROOM_NOT_FOUND');   // 이미 방을 나간 좌석은 돌아올 수 없다
     let isNew = false;
     if (!seat) {
       // 새 참가자: 비어 있는 2P 자리에만 입장 (없는 방/가득 찬 방/만료 방은 모두 같은 오류)
@@ -183,24 +188,63 @@ export class Room extends DurableObject {
 
     if (want && room.seats[other(seat)] && room.seats[other(seat)].ready) {
       // 양쪽 준비 완료 → 편성 동시 공개 + 전투 시작
-      room.status = 'BATTLE';
-      room.units = createUnits({ 1: room.seats[1].formation, 2: room.seats[2].formation });
-      room.battle = createBattle(room.units);
-      const events = beginBattle(room.battle);
-      room.seq = 1;
-      room.expiresAt = Date.now() + this.ttlFor(room);
-      await this.save(room);
-      await this.scheduleAlarm(room);
-      this.broadcast({ t: 'MATCH_START', units: room.units, firstPlayer: 1, rulesVersion: RULES_VERSION, state: room.battle, events, seq: room.seq });
+      await this.startMatch(room, false);
       return;
     }
     await this.save(room);
     this.broadcastRoomUpdate(room);
   }
 
+  /* 같은 편성으로 새 전투를 시작한다 (최초 시작·재경기 공용). 재경기면 seq를 이어서 증가시키고 MATCH_START에 rematch 표시 */
+  async startMatch(room, rematch) {
+    room.status = 'BATTLE';
+    room.result = null;
+    room.rematch = { 1: false, 2: false };
+    room.units = createUnits({ 1: room.seats[1].formation, 2: room.seats[2].formation });
+    room.battle = createBattle(room.units);
+    const events = beginBattle(room.battle);
+    room.seq = rematch ? (room.seq || 0) + 1 : 1;
+    room.expiresAt = Date.now() + this.ttlFor(room);
+    await this.save(room);
+    await this.scheduleAlarm(room);
+    this.broadcast({ t: 'MATCH_START', units: room.units, firstPlayer: 1, rulesVersion: RULES_VERSION, state: room.battle, events, seq: room.seq, rematch });
+  }
+
+  /* 재경기: 양쪽이 모두 요청해야 같은 편성으로 다시 시작한다 */
+  async onRematch(room, seat) {
+    if (room.status !== 'RESULT' || !room.battle) return this.sendTo(seat, { t: 'ERROR', code: 'INVALID_PHASE' });
+    const o = other(seat);
+    if (!room.seats[o] || room.seats[o].left || room.seats[seat].left) {
+      return this.sendTo(seat, { t: 'ERROR', code: 'ILLEGAL_ACTION', message: '상대가 방을 나가 재경기를 할 수 없습니다.' });
+    }
+    room.rematch = room.rematch || { 1: false, 2: false };
+    room.rematch[seat] = true;
+    if (room.rematch[1] && room.rematch[2]) return this.startMatch(room, true);
+    room.expiresAt = Date.now() + this.ttlFor(room);
+    await this.save(room);
+    await this.scheduleAlarm(room);
+    this.broadcast({ t: 'REMATCH_UPDATE', rematch: room.rematch });
+  }
+
+  /* 결과 단계에서 좌석 하나가 방을 떠남: 둘 다 떠나면 방 삭제, 아니면 남은 쪽에 알리고 재경기를 막는다 */
+  async leaveAfterResult(room, seat) {
+    room.seats[seat].left = true;
+    room.seats[seat].connected = false;
+    room.rematch = { 1: false, 2: false };
+    for (const ws of this.socketsOf(seat)) { try { ws.close(1000, 'left'); } catch { /* ignore */ } }
+    const o = other(seat);
+    if (!room.seats[o] || room.seats[o].left) return this.closeRoom(room, 'left');
+    await this.save(room);
+    await this.scheduleAlarm(room);
+    this.sendTo(o, { t: 'OPPONENT_LEFT', afterResult: true });
+    this.broadcast({ t: 'REMATCH_UPDATE', rematch: room.rematch });
+    this.broadcastRoomUpdate(room);
+  }
+
   async onLeave(room, seat) {
     if (room.status === 'BATTLE') return this.onForfeit(room, seat, 'leave');
-    if (seat === 1 || room.status === 'RESULT') return this.closeRoom(room, seat === 1 ? 'host_left' : 'left');
+    if (room.status === 'RESULT') return this.leaveAfterResult(room, seat);
+    if (seat === 1) return this.closeRoom(room, 'host_left');
     room.seats[2] = null;
     room.status = 'LOBBY';
     room.seats[1].ready = false;
@@ -226,18 +270,21 @@ export class Room extends DurableObject {
     await this.save(room);
     await this.scheduleAlarm(room);
     this.broadcast({ t: 'EVENTS', seq: room.seq, events: res.events, state: room.battle });
-    if (over) this.broadcast({ t: 'GAME_OVER', result: room.result });
+    if (over) this.broadcast({ t: 'GAME_OVER', result: room.result, state: room.battle });
   }
 
   async onForfeit(room, seat, reason) {
     if (room.status !== 'BATTLE') return;
-    if (room.battle) room.battle.gameOver = true;
+    if (room.battle) { room.battle.gameOver = true; room.battle.pending = null; }
     room.status = 'RESULT';
     room.result = { winner: other(seat), reason };
+    room.rematch = { 1: false, 2: false };
+    if (reason === 'forfeit' || reason === 'leave') room.seats[seat].left = true;   // 기권·퇴장한 쪽은 방을 떠난 것으로 본다
     room.expiresAt = Date.now() + END_TTL_MS;
     await this.save(room);
     await this.scheduleAlarm(room);
-    this.broadcast({ t: 'GAME_OVER', result: room.result });
+    this.broadcast({ t: 'GAME_OVER', result: room.result, state: room.battle || undefined });
+    this.broadcastRoomUpdate(room);
   }
 
   async closeRoom(room, reason) {
@@ -262,6 +309,7 @@ export class Room extends DurableObject {
     const s = room.seats[att.seat];
     if (!s || !s.connected) return;
     s.connected = false;
+    if (s.left) { await this.save(room); return; }   // 기권·퇴장으로 이미 떠난 좌석: 끊김 알림·유예 없음
     s.disconnectedAt = Date.now();
     await this.save(room);
     await this.scheduleAlarm(room);
@@ -277,8 +325,9 @@ export class Room extends DurableObject {
 
     for (const s of [1, 2]) {
       const seat = room.seats[s];
-      if (!seat || seat.connected || !seat.disconnectedAt || now < seat.disconnectedAt + GRACE_MS) continue;
+      if (!seat || seat.left || seat.connected || !seat.disconnectedAt || now < seat.disconnectedAt + GRACE_MS) continue;
       if (room.status === 'BATTLE') return this.onForfeit(room, s, 'disconnect');
+      if (room.status === 'RESULT') return this.leaveAfterResult(room, s);
       if (s === 1) return this.closeRoom(room, 'host_left');
       room.seats[2] = null; room.status = 'LOBBY'; room.seats[1].ready = false;
       await this.save(room);

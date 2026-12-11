@@ -1,7 +1,7 @@
 /* 1946: 기갑 체스 — 서버/클라이언트 공용 규칙 (DOM 의존 없음)
-   P1~P2 단계: 상수, 편성 검증, 전투 시작용 유닛 생성까지만 포함한다. (이동·사격 규칙은 P3 이후) */
+   상수, 편성 검증, 전투 시작용 유닛 생성. (전투 규칙은 battle.js) */
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;   // v28 사격·승패·재경기 추가로 프로토콜이 바뀌어 1 → 2
 
 export const CLASS_STATS = {
   '경전차':   { hp: 5, mov: 3, rng: 2, pen: 3, armF: 7,  armS: 5, armR: 3, hasTurret: true  },

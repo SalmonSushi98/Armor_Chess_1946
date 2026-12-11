@@ -56,7 +56,7 @@ export default {
 
     // 배포 확인용: 브라우저 주소창에 /api/health 를 열면 이 JSON이 보여야 최신 Worker가 동작 중이다
     if (url.pathname === '/api/health') {
-      return json({ ok: true, version: 'v28.3', allowedOrigins: String(env.ALLOWED_ORIGINS || ''), hasRoomBinding: !!env.ROOM }, 200, corsHeaders(request));
+      return json({ ok: true, version: 'v28.4', allowedOrigins: String(env.ALLOWED_ORIGINS || ''), hasRoomBinding: !!env.ROOM }, 200, corsHeaders(request));
     }
 
     // 방 만들기: POST /api/rooms { token }
