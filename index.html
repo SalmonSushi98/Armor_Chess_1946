@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v28</title>
+<title>armor_chess_1946-v29</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1623,7 +1623,10 @@
   .online-row .ctrl-btn { flex: 1; height: 44px; }
   .online-seat-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px dashed #3a4034; font-size: 0.9rem; }
   /* [v28] 편성 화면 상단 [연습 모드] [온라인 대전] 버튼 행 */
-  .deck-top-row { display: flex; gap: 10px; margin-bottom: 12px; }
+  /* [v29] 1P/2P 탭 아래 설명: 모바일에서 이모지(👑)가 든 줄만 줄 간격이 벌어지던 문제 → 줄 높이를 고정하고 이모지는 줄 높이에 기여하지 않게 한다 */
+  .deck-desc { font-size: 0.76rem; line-height: 1.6; color: var(--text-muted); margin-bottom: 8px; }
+  .deck-desc .emo { line-height: 0; }
+  .deck-top-row { display: flex; gap: 6px; }   /* [v29] 패널(.panel, 안쪽 여백 12px)로 감싸므로 바깥 여백 제거, 버튼 간격은 1P/2P 탭 줄과 동일(6px) */
   .deck-top-row .ctrl-btn { flex: 1; height: 52px; font-size: 1rem; font-weight: 700; }
 </style>
 </head>
@@ -1720,8 +1723,9 @@
   <div class="intro-fallback-title">1946: 기갑 체스</div>
   <div class="intro-btn-group">
     <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
+    <button class="intro-start-btn" onclick="openTutorialNotice()">듀토리얼</button>
   </div>
-  <div class="intro-version">v2.8</div>
+  <div class="intro-version">v2.9</div>
 </section>
 
 <main>
@@ -1761,17 +1765,19 @@
   </section>
 
   <section id="screen-deck" class="screen">
-    <div class="deck-top-row">
-      <button class="ctrl-btn primary" onclick="applyDeckToBattle()">연습 모드</button>
-      <button class="ctrl-btn primary" onclick="openOnlineFromDeck()">온라인 대전</button>
+    <div class="panel deck-top-panel">
+      <div class="deck-top-row">
+        <button class="ctrl-btn primary" onclick="applyDeckToBattle()">연습 모드</button>
+        <button class="ctrl-btn primary" onclick="openOnlineFromDeck()">온라인 대전</button>
+      </div>
     </div>
     <div class="panel">
       <div class="player-tab-row">
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
       </div>
-      <p style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
-        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(👑)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
+      <p class="deck-desc">
+        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(<span class="emo">👑</span>)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
       </p>
       <div id="accRule" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accRule')"><span>국가룰</span><span class="acc-arrow"></span></button>
@@ -2472,6 +2478,11 @@ function showScreen(screenId) {
   }
   current.classList.add('leaving');
   setTimeout(reveal, 220);
+}
+
+/* [v29] 듀토리얼 버튼: 기능은 아직 준비 중 */
+function openTutorialNotice() {
+  showInfoModal('📖 듀토리얼', '듀토리얼 기능은 준비 중입니다.');
 }
 
 function startGameFromIntro() {
@@ -3281,7 +3292,7 @@ function deployRowsFor(p) { return p === 1 ? [8, 9] : [0, 1]; }
    deployBoard의 DOM 순서를 '화면 순서'로 만들어 두므로 드래그 코드의 children[row*10+col]은 그대로 맞고, 칸 → 기준 좌표 변환만 deployCellFromPoint에서 한다. */
 function deployFlip() { return playerState.editingPlayer === 2; }
 function defaultSlotsFor(p) {
-  return p === 1 ? DEFAULT_DEPLOY_SLOTS : DEFAULT_DEPLOY_SLOTS.map(s => ({ r: 9 - s.r, c: s.c }));
+  return p === 1 ? DEFAULT_DEPLOY_SLOTS : DEFAULT_DEPLOY_SLOTS.map(s => ({ r: 9 - s.r, c: 9 - s.c }));   // [v29] 2P는 180° 회전된 화면에서 1P와 같은 순서가 되도록 행·열 모두 뒤집는다
 }
 
 function emptyDeck() {
@@ -3339,8 +3350,8 @@ function updateDeployOwnerUI() {
   document.getElementById('garageOwnerLabel').textContent = p + 'P';
   document.querySelectorAll('.formation-tab').forEach(t =>
     t.classList.toggle('active', Number(t.dataset.f) === playerState.formationIdx[p]));
-  document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '2P 시점의 맨 아래 두 줄(전장 기준 1~2행)';
-  document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '2P 시점(180° 회전): 아래 2줄 = 전장 최상단 1~2행';
+  document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '맨 위 두 줄(1~2행)';
+  document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '전장 최상단 2줄: 1~2행';
 }
 
 /* [v27] 편대 저장: 플레이어당 편대 3개를 하나의 키(배열)에 저장. 현재 선택한 편대만 갱신하고 나머지 슬롯은 기존 저장분을 유지한다 */
@@ -3408,14 +3419,12 @@ function addTankToDeploy(tankId) {
     s => !playerState.deployedUnits.some(u => u.r === s.r && u.c === s.c)
   );
   if (!spot) {
-    for (let r = rows[0]; r <= rows[1]; r++) {
-      for (let c = 0; c < 10; c++) {
-        if (!playerState.deployedUnits.some(u => u.r === r && u.c === c)) {
-          spot = { r, c };
-          break;
-        }
+    for (let vr = 0; vr < 2 && !spot; vr++) {   // 화면 순서(위→아래, 왼쪽→오른쪽)로 빈 칸을 찾는다
+      for (let vc = 0; vc < 10; vc++) {
+        const r = deployFlip() ? rows[1] - vr : rows[0] + vr;
+        const c = deployFlip() ? 9 - vc : vc;
+        if (!playerState.deployedUnits.some(u => u.r === r && u.c === c)) { spot = { r, c }; break; }
       }
-      if (spot) break;
     }
   }
 
@@ -3535,7 +3544,7 @@ function renderDeployBoard() {
 
       const coord = document.createElement('span');
       coord.className = 'deploy-coord';
-      coord.textContent = dFlip ? `${10 - r}-${10 - c}` : `${r + 1}-${c + 1}`;   // 2P는 화면 기준 번호(1P와 같은 표기)
+      coord.textContent = `${r + 1}-${c + 1}`;   // 전장 기준 행-열 번호 (1P 9-1~10-10, 2P 1-1~2-10)
       cell.appendChild(coord);
 
       if (occupant) {
