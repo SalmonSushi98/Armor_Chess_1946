@@ -717,17 +717,20 @@
   /* [v29] 지휘전차: 왕관 대신 색으로 구분 — 1P 옅은 하늘색, 2P 옅은 분홍색. 밝은 바탕이라 병과 마크는 어두운 색, 마크 속 줄은 밝은 색(--mark-bar)으로 대비를 맞춘다 */
   .unit.p1.commander, .deploy-unit.commander.cmd-p1 {
     background: linear-gradient(145deg, #cdebfd, #94cef2);
-    border-color: #e8f6ff;
     color: #12324a;
     --mark-bar: #e8f6ff;
   }
   .unit.p2.commander, .deploy-unit.commander.cmd-p2 {
     background: linear-gradient(145deg, #fde0e8, #f4aabf);
-    border-color: #fff0f4;
     color: #4a1426;
     --mark-bar: #fff0f4;
   }
-  .cmd-tag { font-size: 0.74em; font-weight: 700; margin-left: 5px; white-space: nowrap; }
+  .unit.p1.commander { border-color: #e8f6ff; }
+  .unit.p2.commander { border-color: #fff0f4; }
+  /* 편성판 기물은 위쪽(3px 노란색)이 차체 정면 표시라 위쪽 테두리는 건드리지 않는다 */
+  .deploy-unit.commander.cmd-p1 { border-right-color: #e8f6ff; border-bottom-color: #e8f6ff; border-left-color: #e8f6ff; }
+  .deploy-unit.commander.cmd-p2 { border-right-color: #fff0f4; border-bottom-color: #fff0f4; border-left-color: #fff0f4; }
+  .cmd-tag { font-size: inherit; font-weight: inherit; margin-left: 5px; white-space: nowrap; }   /* 전차 이름과 같은 크기·굵기 */
 
   .unit.buffed {
     box-shadow: 0 0 8px rgba(124, 227, 139, 0.95);
@@ -1331,6 +1334,14 @@
   .deploy-unit.commander {
     box-shadow: 0 0 7px rgba(255, 213, 79, 0.9);
   }
+  /* [v29] 2P 편성 미리보기 기물은 실제 전투 색(.unit.p2)과 같은 빨간색 */
+  .deploy-unit.p2 {
+    background: linear-gradient(145deg, #752d2d, #521e1e);
+    border-right-color: #e66a6a;
+    border-bottom-color: #e66a6a;
+    border-left-color: #e66a6a;
+  }
+  .deploy-unit.commander.p2 { background: linear-gradient(145deg, #fde0e8, #f4aabf); }
 
   /* [v24] 배치판 기물 드래그 이동: PC는 누른 채 드래그, 모바일은 꾹 눌러 작아진 뒤 드래그 */
   .deploy-unit {
@@ -3551,7 +3562,7 @@ function renderDeployBoard() {
         const tpl = TANK_DB.find(t => t.id === occupant.tankId);
         const isCmd = (playerState.commanderUid === occupant.uid);
         const uDiv = document.createElement('div');
-        uDiv.className = `deploy-unit ${isCmd ? 'commander cmd-p' + playerState.editingPlayer : ''}`;
+        uDiv.className = `deploy-unit p${playerState.editingPlayer} ${isCmd ? 'commander cmd-p' + playerState.editingPlayer : ''}`;
         uDiv.title = `${tpl.name} (${tpl.type})`;
         uDiv.innerHTML = `
           ${getClassMarkSvg(tpl.type, 20)}
