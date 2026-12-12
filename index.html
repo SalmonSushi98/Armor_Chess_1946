@@ -714,16 +714,23 @@
     box-shadow: 0 0 8px rgba(255, 213, 79, 0.92);
   }
 
+  /* [v29] 지휘전차: 왕관 대신 색으로 구분 — 1P 옅은 하늘색, 2P 옅은 분홍색. 밝은 바탕이라 병과 마크는 어두운 색, 마크 속 줄은 밝은 색(--mark-bar)으로 대비를 맞춘다 */
+  .unit.p1.commander, .deploy-unit.commander.cmd-p1 {
+    background: linear-gradient(145deg, #cdebfd, #94cef2);
+    border-color: #e8f6ff;
+    color: #12324a;
+    --mark-bar: #e8f6ff;
+  }
+  .unit.p2.commander, .deploy-unit.commander.cmd-p2 {
+    background: linear-gradient(145deg, #fde0e8, #f4aabf);
+    border-color: #fff0f4;
+    color: #4a1426;
+    --mark-bar: #fff0f4;
+  }
+  .cmd-tag { font-size: 0.74em; font-weight: 700; margin-left: 5px; white-space: nowrap; }
+
   .unit.buffed {
     box-shadow: 0 0 8px rgba(124, 227, 139, 0.95);
-  }
-
-  .cmd-crown {
-    position: absolute;
-    top: 0px;
-    right: 1px;
-    font-size: 0.46rem;
-    line-height: 1;
   }
 
   .buff-badge {
@@ -790,12 +797,6 @@
     gap: 6px;
     min-width: 0;
     flex: 1;
-  }
-
-  .fixed-crown {
-    font-size: 0.95rem;
-    line-height: 1;
-    flex-shrink: 0;
   }
 
   .fixed-mark-box {
@@ -1623,9 +1624,8 @@
   .online-row .ctrl-btn { flex: 1; height: 44px; }
   .online-seat-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px dashed #3a4034; font-size: 0.9rem; }
   /* [v28] 편성 화면 상단 [연습 모드] [온라인 대전] 버튼 행 */
-  /* [v29] 1P/2P 탭 아래 설명: 모바일에서 이모지(👑)가 든 줄만 줄 간격이 벌어지던 문제 → 줄 높이를 고정하고 이모지는 줄 높이에 기여하지 않게 한다 */
+  /* [v29] 1P/2P 탭 아래 설명: 줄 높이 고정 (1P/2P 문구의 줄 간격을 같게) */
   .deck-desc { font-size: 0.76rem; line-height: 1.6; color: var(--text-muted); margin-bottom: 8px; }
-  .deck-desc .emo { line-height: 0; }
   .deck-top-row { display: flex; gap: 6px; }   /* [v29] 패널(.panel, 안쪽 여백 12px)로 감싸므로 바깥 여백 제거, 버튼 간격은 1P/2P 탭 줄과 동일(6px) */
   .deck-top-row .ctrl-btn { flex: 1; height: 34px; font-size: 1rem; font-weight: 700; }   /* [v29] 높이를 1P/2P 탭(.player-tab, 34px)과 동일하게 */
 </style>
@@ -1777,7 +1777,7 @@
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
       </div>
       <p class="deck-desc">
-        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차(<span class="emo">👑</span>)</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
+        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
       </p>
       <div id="accRule" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accRule')"><span>국가룰</span><span class="acc-arrow"></span></button>
@@ -1805,7 +1805,7 @@
           <div id="deployBoard" class="deploy-board"></div>
         </div>
         <div class="deploy-side-controls">
-          <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">👑 지휘전차 지정</button>
+          <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">지휘전차 지정</button>
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
           <button id="btnClearAllDeploy" class="clear-deploy-btn" onclick="clearAllDeployments()" disabled>진형 배치 초기화</button>
           <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">💾 진형 배치 저장</button>
@@ -1823,7 +1823,6 @@
         <button class="filter-chip" data-nation="미국" onclick="setDeckNation('미국')">🇺🇸 미국</button>
         <button class="filter-chip" data-nation="소련" onclick="setDeckNation('소련')">🇷🇺 소련</button>
       </div>
-      <p id="rosterInfo" style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;"></p>
       <div id="garageGrid" class="roster-grid"></div>
     </div>
   </section>
@@ -1834,7 +1833,7 @@
   <section id="screen-battle" class="screen">
     <div class="battle-hud">
       <div class="player-stat p1">
-        <div class="player-badge">👑 1P 지휘전차</div>
+        <div class="player-badge">1P 지휘전차</div>
         <div id="p1CmdName" class="cmd-sub">미배치</div>
         <div class="hq-bar"><div id="p1CmdBar" class="hq-fill" style="width:100%"></div></div>
         <div id="p1CmdHpText" class="cmd-hp-text">-/-</div>
@@ -1844,7 +1843,7 @@
         <div id="turnIndicator" class="turn-who turn-p1">1P 턴</div>
       </div>
       <div class="player-stat p2">
-        <div class="player-badge">2P 지휘전차 👑</div>
+        <div class="player-badge">2P 지휘전차</div>
         <div id="p2CmdName" class="cmd-sub">미배치</div>
         <div class="hq-bar"><div id="p2CmdBar" class="hq-fill" style="width:100%"></div></div>
         <div id="p2CmdHpText" class="cmd-hp-text">-/-</div>
@@ -1945,14 +1944,14 @@ function getClassMarkSvg(type, sizePx = 22) {
   if (type === '중형전차') {
     return `<svg class="class-mark-svg" style="${style}" viewBox="0 0 24 24" aria-label="중형전차">
       <polygon points="12,3 21,12 12,21 3,12" fill="currentColor"/>
-      <line x1="7" y1="12" x2="17" y2="12" stroke="#181a17" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="7" y1="12" x2="17" y2="12" style="stroke:var(--mark-bar,#181a17)" stroke-width="2.4" stroke-linecap="round"/>
     </svg>`;
   }
   if (type === '중전차') {
     return `<svg class="class-mark-svg" style="${style}" viewBox="0 0 24 24" aria-label="중전차">
       <polygon points="12,3 21,12 12,21 3,12" fill="currentColor"/>
-      <line x1="7.5" y1="10.2" x2="16.5" y2="10.2" stroke="#181a17" stroke-width="2.1" stroke-linecap="round"/>
-      <line x1="7.5" y1="13.8" x2="16.5" y2="13.8" stroke="#181a17" stroke-width="2.1" stroke-linecap="round"/>
+      <line x1="7.5" y1="10.2" x2="16.5" y2="10.2" style="stroke:var(--mark-bar,#181a17)" stroke-width="2.1" stroke-linecap="round"/>
+      <line x1="7.5" y1="13.8" x2="16.5" y2="13.8" style="stroke:var(--mark-bar,#181a17)" stroke-width="2.1" stroke-linecap="round"/>
     </svg>`;
   }
   return `<svg class="class-mark-svg" style="${style}" viewBox="0 0 24 24" aria-label="구축전차">
@@ -2233,7 +2232,7 @@ function renderStats() {
           <div class="stat-head">
             <div class="stat-illust${s.illust ? ' has-img' : ''}">${illust}</div>
             <div class="stat-name-box">
-              <div class="stat-name">${s.isCommander ? '👑 ' : ''}${s.name}</div>
+              <div class="stat-name">${s.name}${s.isCommander ? '<span class="cmd-tag">(지휘전차)</span>' : ''}</div>
               <div class="stat-state">${stateText}</div>
             </div>
           </div>
@@ -2549,7 +2548,7 @@ function openOnlineFromDeck() {
   const d = playerState.decks[p];
   if (!d.deployedUnits.length) { showInfoModal('⚠️ 안내', `${p}P의 출전 전차를 1대 이상 배치해 주세요.`); return; }
   const cmdIdx = d.deployedUnits.findIndex(u => u.uid === d.commanderUid);
-  if (cmdIdx < 0) { showInfoModal('👑 지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`); return; }
+  if (cmdIdx < 0) { showInfoModal('지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`); return; }
   onlinePendingDeck = {
     sourceSeat: p, nation: d.nation, commanderIndex: cmdIdx,
     units: d.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c }))
@@ -3403,14 +3402,15 @@ function countDeployedOfType(type) {
 function addTankToDeploy(tankId) {
   const addTpl = TANK_DB.find(t => t.id === tankId);
   if (!addTpl || addTpl.nation !== playerState.nation) return;
+  // [v29] 병과(전차) 한도를 먼저 검사해 "ㅇㅇㅇ은(는) 최대 N대까지 배치할 수 있습니다." 로 안내 (국가 전체 한도는 병과 한도의 합이라 그 뒤 안전장치)
+  const classLimit = NATION_ROSTER[playerState.nation][addTpl.type];
+  if (countDeployedOfType(addTpl.type) >= classLimit) {
+    showInfoModal('⚠️ 편성 제한', `${addTpl.name}은(는) 최대 ${classLimit}대까지 배치할 수 있습니다.`);
+    return;
+  }
   const maxUnits = nationMaxUnits(playerState.nation);
   if (playerState.deployedUnits.length >= maxUnits) {
     showInfoModal('⚠️ 편성 제한', `${playerState.nation}은(는) 전차를 최대 ${maxUnits}대까지 배치할 수 있습니다.`);
-    return;
-  }
-  const classLimit = NATION_ROSTER[playerState.nation][addTpl.type];
-  if (countDeployedOfType(addTpl.type) >= classLimit) {
-    showInfoModal('⚠️ 병과 제한', `${playerState.nation}은(는) ${addTpl.type}를 최대 ${classLimit}대까지 편성할 수 있습니다.`);
     return;
   }
 
@@ -3502,11 +3502,11 @@ function renderDeployBoard() {
 
   if (playerState.commanderAssignMode) {
     cmdBtn.classList.add('active');
-    cmdBtn.textContent = '👑 지휘전차 선택 중...';
+    cmdBtn.textContent = '지휘전차 선택 중...';
     hintEl.textContent = '배치된 기물을 눌러 지휘전차로 지정하세요';
   } else {
     cmdBtn.classList.remove('active');
-    cmdBtn.textContent = '👑 지휘전차 지정';
+    cmdBtn.textContent = '지휘전차 지정';
     if (playerState.selectedDeployUid) {
       const selObj = playerState.deployedUnits.find(u => u.uid === playerState.selectedDeployUid);
       const selTpl = selObj ? TANK_DB.find(t => t.id === selObj.tankId) : null;
@@ -3551,10 +3551,9 @@ function renderDeployBoard() {
         const tpl = TANK_DB.find(t => t.id === occupant.tankId);
         const isCmd = (playerState.commanderUid === occupant.uid);
         const uDiv = document.createElement('div');
-        uDiv.className = `deploy-unit ${isCmd ? 'commander' : ''}`;
+        uDiv.className = `deploy-unit ${isCmd ? 'commander cmd-p' + playerState.editingPlayer : ''}`;
         uDiv.title = `${tpl.name} (${tpl.type})`;
         uDiv.innerHTML = `
-          ${isCmd ? '<span class="cmd-crown">👑</span>' : ''}
           ${getClassMarkSvg(tpl.type, 20)}
         `;
         cell.appendChild(uDiv);
@@ -3619,11 +3618,6 @@ function renderGarage() {
   document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.nation === nation));
 
   const roster = NATION_ROSTER[nation];
-  const infoEl = document.getElementById('rosterInfo');
-  if (infoEl) {
-    infoEl.textContent = `${nation} 편성 한도(최대 ${nationMaxUnits(nation)}대): ` +
-      CLASS_ORDER.map(t => `${t} ${roster[t]}`).join(' · ');
-  }
 
   const list = CLASS_ORDER
     .map(type => TANK_DB.find(t => t.nation === nation && t.type === type))
@@ -3674,7 +3668,7 @@ function applyDeckToBattle() {
       deck.deployedUnits.some(u => u.uid === deck.commanderUid);
     if (!hasValidCommander) {
       switchEditingPlayer(p);
-      showInfoModal('👑 지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`);
+      showInfoModal('지휘전차 미지정', `${p}P의 지휘 전차를 지정해주세요`);
       return;
     }
   }
@@ -4168,7 +4162,6 @@ function renderBoard() {
         const buffCls = (battle.buffedUnitId === unit.id) ? 'buffed' : '';
         uDiv.className = `unit p${unit.owner} hull-${viewDir(unit.hullDir)} ${cmdCls} ${buffCls}`;
         uDiv.innerHTML = `
-          ${unit.isCommander ? '<span class="cmd-crown">👑</span>' : ''}
           ${battle.buffedUnitId === unit.id ? '<span class="buff-badge">⚡</span>' : ''}
           <span class="mark-rot" style="transform: rotate(${HULL_ANGLE[viewDir(unit.hullDir)] - 180}deg);">${getClassMarkSvg(unit.type, 22)}</span>
         `;
@@ -4949,7 +4942,7 @@ function finalizeAttack(attacker, target, aspect, finalDmg, detailLog, chain = f
   if (destroyed) {
     target.hp = 0;
     if (atkStat) atkStat.kills++;
-    addLog(`🔥 ${target.isCommander ? '👑 지휘전차 ' : ''}[${target.name}] 격파됨!`);
+    addLog(`🔥 ${target.isCommander ? '지휘전차 ' : ''}[${target.name}] 격파됨!`);
 
     battle.units = battle.units.filter(u => u.id !== target.id);
     if (battle.selectedUnitId === target.id) battle.selectedUnitId = null;
@@ -5066,8 +5059,8 @@ function updateHud() {
   document.getElementById('p2CmdBar').style.width = `${(c2Hp / c2Max) * 100}%`;
 
   const mineSeat = online.inBattle ? online.seat : 0;   // [v28] 온라인: 내 지휘전차 표시에 (나)
-  document.querySelector('.player-stat.p1 .player-badge').textContent = `👑 1P 지휘전차${mineSeat === 1 ? ' (나)' : ''}`;
-  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P 지휘전차${mineSeat === 2 ? ' (나)' : ''} 👑`;
+  document.querySelector('.player-stat.p1 .player-badge').textContent = `1P 지휘전차${mineSeat === 1 ? ' (나)' : ''}`;
+  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P 지휘전차${mineSeat === 2 ? ' (나)' : ''}`;
 
   document.getElementById('turnCounter').textContent = `TURN ${battle.turn} / ${battle.maxTurns}`;
   const ind = document.getElementById('turnIndicator');
@@ -5140,9 +5133,8 @@ function updateDetailPanel() {
   cardEl.innerHTML = `
     <div class="detail-header-bar">
       <div class="detail-title-group">
-        ${unit.isCommander ? '<span class="fixed-crown">👑</span>' : ''}
         <div class="fixed-mark-box">${getClassMarkSvg(unit.type, 24)}</div>
-        <div class="fixed-tank-name">${unit.name}${buffTag}</div>
+        <div class="fixed-tank-name">${unit.name}${unit.isCommander ? '<span class="cmd-tag">(지휘전차)</span>' : ''}${buffTag}</div>
       </div>
       <span class="owner-pill ${ownerCls}">${ownerTag}</span>
     </div>

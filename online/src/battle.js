@@ -442,7 +442,7 @@ function applyShot(b, a, t, p, chain, events) {
   if (t.hp <= 0) {
     t.hp = 0;
     if (as) as.kills++;
-    events.push(log(`🔥 ${t.isCommander ? '👑 지휘전차 ' : ''}[${t.name}] 격파됨!`));
+    events.push(log(`🔥 ${t.isCommander ? '지휘전차 ' : ''}[${t.name}] 격파됨!`));
     events.push({ k: 'destroyed', unitId: t.id, name: t.name, owner: t.owner, isCommander: t.isCommander });
     b.units = b.units.filter(u => u.id !== t.id);
   }
