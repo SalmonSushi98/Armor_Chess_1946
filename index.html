@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v29</title>
+<title>armor_chess_1946-v30</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1639,6 +1639,30 @@
   .deck-desc { font-size: 0.76rem; line-height: 1.6; color: var(--text-muted); margin-bottom: 8px; }
   .deck-top-row { display: flex; gap: 6px; }   /* [v29] 패널(.panel, 안쪽 여백 12px)로 감싸므로 바깥 여백 제거, 버튼 간격은 1P/2P 탭 줄과 동일(6px) */
   .deck-top-row .ctrl-btn { flex: 1; height: 34px; font-size: 1rem; font-weight: 700; }   /* [v29] 높이를 1P/2P 탭(.player-tab, 34px)과 동일하게 */
+  /* [v30] 편성 화면 하단 고정 모드 버튼 바: 아이콘 위, 문구 아래 두 줄 버튼 */
+  #deckBottomBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: var(--panel-bg); border-top: 1px solid var(--border-color); box-shadow: 0 -6px 14px rgba(0,0,0,.45); padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  #deckBottomBar, #deckBottomBar * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* [v30] 바 위에서 누른 채 드래그해도 화면이 스크롤되지 않게 */
+  body.on-deck #deckBottomBar { display: block; animation: screenIn 0.38s ease-out backwards; }   /* [v30] 편성 화면이 페이드인할 때 하단 바도 같은 애니메이션으로 함께 등장 */
+  body.deck-leaving #deckBottomBar { animation: screenOut 0.22s ease-in forwards; pointer-events: none; }   /* 편성 화면이 사라질 때 함께 페이드아웃 */
+  body.on-deck main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* 고정 바에 내용이 가리지 않도록 */
+  .deck-top-row { display: flex; gap: 6px; max-width: 1020px; margin: 0 auto; }
+  .deck-top-row .ctrl-btn { flex: 1; height: 68px; font-size: 1rem; font-weight: 700; }
+  .deck-top-row .mode-btn { position: relative; flex-direction: column; gap: 5px; padding: 0 16px; transition: transform .08s ease, box-shadow .12s ease, filter .12s ease; box-shadow: 0 2px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35); -webkit-tap-highlight-color: transparent; }
+  .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { content: ""; position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #6b5a2a; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); transition: background .12s ease, box-shadow .12s ease; }
+  .deck-top-row .mode-btn::before { left: 6px; }
+  .deck-top-row .mode-btn::after { right: 6px; }
+  .mode-btn .mode-icon { display: inline-flex; align-items: center; gap: 2px; color: #161714; line-height: 0; }
+  .mode-btn .tank-ico { width: 30px; height: 19px; display: block; }
+  .mode-btn .tank-ico.flip { transform: scaleX(-1); }
+  .mode-btn .mode-label { white-space: nowrap; line-height: 1.1; }
+  .deck-top-row .mode-btn:active, .deck-top-row .mode-btn.pressing { transform: translateY(2px) scale(.985); box-shadow: 0 0 0 rgba(0,0,0,0), inset 0 2px 4px rgba(0,0,0,.45); filter: brightness(.93); }
+  .deck-top-row .mode-btn.pressing::before, .deck-top-row .mode-btn.pressing::after { background: #fff4c2; box-shadow: 0 0 6px 2px rgba(255,236,150,.95); }
+  .deck-top-row .mode-btn.pressing { box-shadow: inset 0 2px 4px rgba(0,0,0,.45), 0 0 14px rgba(255,220,110,.55); }
+  /* [v30] 화면 전환 막: 눌리는 순간부터 끊김 없이 한 번에 어두워졌다가(.on) 새 화면이 바로 보이며 걷힘(.out) */
+  #modeFade { position: fixed; inset: 0; z-index: 150; background: var(--bg-dark); opacity: 0; pointer-events: none; transition: opacity .3s cubic-bezier(.4,0,.8,.6); }
+  #modeFade.on { opacity: 1; pointer-events: auto; }
+  #modeFade.out { transition: opacity .42s cubic-bezier(.2,.6,.3,1); }
+  @media (prefers-reduced-motion: reduce) { .deck-top-row .mode-btn, #modeFade { transition: none; } body.on-deck #deckBottomBar, body.deck-leaving #deckBottomBar { animation: none; } }
 </style>
 </head>
 <body>
@@ -1736,7 +1760,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
     <button class="intro-start-btn" onclick="openTutorialNotice()">듀토리얼</button>
   </div>
-  <div class="intro-version">v2.9</div>
+  <div class="intro-version">v3.0</div>
 </section>
 
 <main>
@@ -1775,13 +1799,17 @@
     </div>
   </section>
 
-  <section id="screen-deck" class="screen">
-    <div class="panel deck-top-panel">
-      <div class="deck-top-row">
-        <button class="ctrl-btn primary" onclick="applyDeckToBattle()">연습 모드</button>
-        <button class="ctrl-btn primary" onclick="openOnlineFromDeck()">온라인 대전</button>
-      </div>
+  <!-- [v30] 편성 화면 하단 고정 모드 버튼 바 (스크롤해도 고정, 편성 화면에서만 표시) -->
+  <div id="deckBottomBar" aria-label="모드 선택">
+    <div class="deck-top-row">
+      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'practice')"><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">연습 모드</span></button>
+      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'online')"><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg><svg class="tank-ico flip" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">온라인 대전</span></button>
     </div>
+  </div>
+
+  <div id="modeFade" aria-hidden="true"></div>
+
+  <section id="screen-deck" class="screen">
     <div class="panel">
       <div class="player-tab-row">
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
@@ -1819,7 +1847,7 @@
           <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">지휘전차 지정</button>
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
           <button id="btnClearAllDeploy" class="clear-deploy-btn" onclick="clearAllDeployments()" disabled>진형 배치 초기화</button>
-          <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">💾 진형 배치 저장</button>
+          <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">진형 배치 저장</button>
         </div>
       </div>
     </div>
@@ -2469,24 +2497,30 @@ function animateUnitAlongPath(path, onDone, startDir) {
    ============================================================================ */
 /* [v19] 화면 전환: 현재 화면이 서서히 사라진 뒤 다음 화면이 아래에서 살짝 올라오며 나타남 */
 let screenSwitchToken = 0;
+let screenSwapInstant = false;   // [v30]
 function showScreen(screenId) {
   const target = document.getElementById(screenId);
   const current = document.querySelector('.screen.active');
   const token = ++screenSwitchToken;
 
+  const instant = screenSwapInstant;   // [v30] 모드 버튼 전환: 막이 화면을 덮은 상태에서 지연·애니메이션 없이 즉시 교체
   const reveal = () => {
     if (token !== screenSwitchToken) return;   // 더 최신 전환 요청이 있으면 무시
     document.querySelectorAll('.screen').forEach(sc => sc.classList.remove('active', 'leaving', 'entering'));
-    target.classList.add('active', 'entering');
+    target.classList.add('active');
+    if (!instant) target.classList.add('entering');
+    document.body.classList.remove('deck-leaving');
+    document.body.classList.toggle('on-deck', screenId === 'screen-deck');   // [v30] 하단 고정 모드 버튼 바는 편성 화면에서만
     window.scrollTo(0, 0);
     setTimeout(() => { if (token === screenSwitchToken) target.classList.remove('entering'); }, 450);
   };
 
-  if (!current || current === target) {
+  if (!current || current === target || instant) {
     reveal();
     return;
   }
   current.classList.add('leaving');
+  if (current.id === 'screen-deck') document.body.classList.add('deck-leaving');   // [v30] 하단 바도 화면과 함께 사라짐
   setTimeout(reveal, 220);
 }
 
@@ -2570,6 +2604,55 @@ function openOnlineFromDeck() {
   onlineMsg('');
   showScreen('screen-online-lobby');
 }
+/* ---- [v30] 편성 화면 상단 모드 버튼: 누르는 연출 후 이동 (연습 모드 → 전투 화면, 온라인 대전 → 방 만들기 화면) ---- */
+let modeLaunchBusy = false;
+function deckReadyFor(kind) {
+  // 부작용 없는 사전 검사: 통과하지 못하면 연출 없이 기존 함수가 안내 모달을 띄운다
+  const ready = d => d && d.deployedUnits.length > 0 && d.commanderUid && d.deployedUnits.some(u => u.uid === d.commanderUid);
+  commitCurrentDeck();
+  if (kind === 'online') return !!ready(playerState.decks[playerState.editingPlayer]);
+  return !!ready(playerState.decks[1]) && !!ready(playerState.decks[2]);
+}
+function launchMode(btn, kind) {
+  const go = kind === 'online' ? openOnlineFromDeck : applyDeckToBattle;
+  if (modeLaunchBusy) return;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!deckReadyFor(kind)) {
+    // [v30] 편성 미완성: 화면 전환은 없지만 누르는 모션(눌림·리벳 빛·진동)은 똑같이 보여준 뒤 안내 모달을 띄운다
+    if (reduce) { go(); return; }
+    modeLaunchBusy = true;
+    btn.classList.add('pressing');
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+    setTimeout(() => { go(); }, 130);
+    setTimeout(() => { btn.classList.remove('pressing'); modeLaunchBusy = false; }, 260);
+    return;
+  }
+  if (reduce) { go(); return; }
+  modeLaunchBusy = true;
+  const fade = document.getElementById('modeFade');
+  btn.classList.add('pressing');
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  fade.classList.remove('out');
+  fade.classList.add('on');   // [v30] 누르는 즉시 한 번에 어두워짐(멈춤 없음)
+  setTimeout(() => {          // 완전히 덮인 순간 화면을 즉시 교체하고 바로 걷는다
+    screenSwapInstant = true;
+    try { go(); } finally { screenSwapInstant = false; }
+    btn.classList.remove('pressing');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fade.classList.add('out');
+      fade.classList.remove('on');
+      setTimeout(() => { fade.classList.remove('out'); modeLaunchBusy = false; }, 440);
+    }));
+  }, 310);
+}
+/* [v30] 하단 모드 버튼 바 위에서 손가락/마우스를 끌어도 페이지가 스크롤되지 않도록 막는다 (touch-action: none 을 지원하지 않는 환경 대비) */
+(function () {
+  const bar = document.getElementById('deckBottomBar');
+  if (!bar) return;
+  bar.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+  bar.addEventListener('wheel', e => { e.preventDefault(); }, { passive: false });
+  bar.addEventListener('dragstart', e => { e.preventDefault(); });
+})();
 function onlineBackToDeck() { showScreen('screen-deck'); }
 
 /* 편성 화면의 배치를 내 좌석에 맞게 변환: 다른 쪽 편성이면 180° 회전(내 진영에서 본 모양 그대로) */
