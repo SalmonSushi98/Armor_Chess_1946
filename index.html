@@ -1521,8 +1521,8 @@
   .screen.entering { animation: screenIn 0.38s ease-out backwards; }
   .screen.leaving  { animation: screenOut 0.22s ease-in forwards; pointer-events: none; }
   @keyframes screenIn {
-    from { opacity: 0; transform: translateY(14px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; }
+    to   { opacity: 1; }
   }
   @keyframes screenOut {
     from { opacity: 1; }
@@ -1642,7 +1642,11 @@
   /* [v30] 편성 화면 하단 고정 모드 버튼 바: 아이콘 위, 문구 아래 두 줄 버튼 */
   #deckBottomBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: var(--panel-bg); border-top: 1px solid var(--border-color); box-shadow: 0 -6px 14px rgba(0,0,0,.45); padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
   #deckBottomBar, #deckBottomBar * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* [v30] 바 위에서 누른 채 드래그해도 화면이 스크롤되지 않게 */
-  body.on-deck #deckBottomBar { display: block; animation: screenIn 0.38s ease-out backwards; }   /* [v30] 편성 화면이 페이드인할 때 하단 바도 같은 애니메이션으로 함께 등장 */
+  body.on-deck #deckBottomBar { display: block; animation: deckFadeIn 0.38s ease-out backwards; }   /* [v30] 편성 화면이 페이드인할 때 하단 바도 같은 시간·곡선으로 함께 등장(위로 올라오는 이동 없이 투명도만) */
+  #screen-deck.entering { animation: deckFadeIn 0.38s ease-out backwards; }   /* [v30] 편성 화면은 아래에서 올라오지 않고 페이드인만 (다른 화면은 기존 screenIn 유지) */
+  @keyframes deckFadeIn { from { opacity: 0; } to { opacity: 1; } }
+  /* [v30] 페이드인 중 버튼 뒤로 화면이 비치지 않도록, 바 자리에 배경색과 같은 불투명 받침을 깔아 둔다(배경색이라 눈에 띄지 않음). 나갈 때(deck-leaving)는 제외 */
+  body.on-deck:not(.deck-leaving)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(85px + env(safe-area-inset-bottom, 0px)); background: var(--bg-dark); z-index: 89; pointer-events: none; }
   body.deck-leaving #deckBottomBar { animation: screenOut 0.22s ease-in forwards; pointer-events: none; }   /* 편성 화면이 사라질 때 함께 페이드아웃 */
   body.on-deck main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* 고정 바에 내용이 가리지 않도록 */
   .deck-top-row { display: flex; gap: 6px; max-width: 1020px; margin: 0 auto; }
@@ -1658,11 +1662,27 @@
   .deck-top-row .mode-btn:active, .deck-top-row .mode-btn.pressing { transform: translateY(2px) scale(.985); box-shadow: 0 0 0 rgba(0,0,0,0), inset 0 2px 4px rgba(0,0,0,.45); filter: brightness(.93); }
   .deck-top-row .mode-btn.pressing::before, .deck-top-row .mode-btn.pressing::after { background: #fff4c2; box-shadow: 0 0 6px 2px rgba(255,236,150,.95); }
   .deck-top-row .mode-btn.pressing { box-shadow: inset 0 2px 4px rgba(0,0,0,.45), 0 0 14px rgba(255,220,110,.55); }
+  /* [v30] 모드 버튼 테두리를 따라 달리는 불빛: SVG 사각형 테두리(pathLength=100)에 점선(dash)을 일정 속도로 흘려보낸다.
+     회전하는 빛 쐐기 방식은 모서리에서 선속도가 빨라 보였으나, 둘레를 따라 이동시키면 모서리에서도 속도가 같다.
+     3겹(꼬리 11% / 중간 7% / 머리 4%)의 끝(머리)을 맞춰 겹쳐 꼬리가 사그라드는 모양이며 전체 길이는 둘레의 11%.
+     (키프레임에 var()/calc()를 쓰면 일부 모바일 브라우저에서 애니메이션이 멈추므로 고정 숫자만 사용) */
+  .mode-btn .mode-glow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 0; border-radius: inherit; }
+  .mode-btn .mode-glow rect { fill: none; stroke: rgb(255, 250, 222); stroke-width: 4px; stroke-linecap: round; }
+  .mode-btn .mode-glow .g1 { stroke-dasharray: 11 89; stroke-opacity: .22; animation: modeGlowRun1 3.8s linear infinite; }
+  .mode-btn .mode-glow .g2 { stroke-dasharray: 7 93;  stroke-opacity: .5;  animation: modeGlowRun2 3.8s linear infinite; }
+  .mode-btn .mode-glow .g3 { stroke-dasharray: 4 96;  stroke-opacity: .98; animation: modeGlowRun3 3.8s linear infinite; }
+  .mode-btn:nth-of-type(2) .mode-glow rect { animation-delay: -1.9s; }   /* 두 번째 버튼은 반 바퀴 어긋나게 */
+  .mode-btn .mode-icon, .mode-btn .mode-label { position: relative; z-index: 1; }
+  .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { z-index: 2; }   /* 리벳은 불빛 위에 */
+  /* 세 겹의 머리가 같은 위치가 되도록 시작·끝 값을 (L - 11)만큼 어긋나게 둠 */
+  @keyframes modeGlowRun1 { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  @keyframes modeGlowRun2 { from { stroke-dashoffset: 96; } to { stroke-dashoffset: -4; } }
+  @keyframes modeGlowRun3 { from { stroke-dashoffset: 93; } to { stroke-dashoffset: -7; } }
   /* [v30] 화면 전환 막: 눌리는 순간부터 끊김 없이 한 번에 어두워졌다가(.on) 새 화면이 바로 보이며 걷힘(.out) */
   #modeFade { position: fixed; inset: 0; z-index: 150; background: var(--bg-dark); opacity: 0; pointer-events: none; transition: opacity .3s cubic-bezier(.4,0,.8,.6); }
   #modeFade.on { opacity: 1; pointer-events: auto; }
   #modeFade.out { transition: opacity .42s cubic-bezier(.2,.6,.3,1); }
-  @media (prefers-reduced-motion: reduce) { .deck-top-row .mode-btn, #modeFade { transition: none; } body.on-deck #deckBottomBar, body.deck-leaving #deckBottomBar { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .deck-top-row .mode-btn, #modeFade { transition: none; } body.on-deck #deckBottomBar, body.deck-leaving #deckBottomBar, #screen-deck.entering { animation: none; } .mode-btn .mode-glow { display: none; } }
 </style>
 </head>
 <body>
@@ -1802,8 +1822,8 @@
   <!-- [v30] 편성 화면 하단 고정 모드 버튼 바 (스크롤해도 고정, 편성 화면에서만 표시) -->
   <div id="deckBottomBar" aria-label="모드 선택">
     <div class="deck-top-row">
-      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'practice')"><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">연습 모드</span></button>
-      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'online')"><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg><svg class="tank-ico flip" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">온라인 대전</span></button>
+      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'practice')"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect class="g1" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/><rect class="g2" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/><rect class="g3" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/></svg><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">연습 모드</span></button>
+      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'online')"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect class="g1" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/><rect class="g2" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/><rect class="g3" x="0" y="0" width="100%" height="100%" rx="4" pathLength="100"/></svg><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg><svg class="tank-ico flip" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">온라인 대전</span></button>
     </div>
   </div>
 
