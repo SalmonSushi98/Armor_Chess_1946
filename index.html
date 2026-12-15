@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v30</title>
+<title>armor_chess_1946-v31</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1209,7 +1209,15 @@
   .mode-tab-row { display: flex; gap: 6px; margin-bottom: 8px; }
   .mode-tab { flex: 1; height: 34px; border-radius: 5px; border: 1.5px solid var(--border-color); background: #1a1d19; color: var(--text-muted); font-size: 0.86rem; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 4px; }
   .mode-tab.active { background: var(--accent-gold); border-color: var(--accent-gold); color: #161714; }
-  .player-tab.hidden-by-mode { display: none; }   /* 온라인 대전 모드: 2P 탭 숨김 */
+  .player-tab.hidden-by-mode { display: none; }
+  /* [v31] AI 난이도 선택 줄 + AI 행동 강조 */
+  .ai-level-row { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; }
+  .ai-level-label { font-size: 0.74rem; font-weight: 800; color: var(--text-muted); white-space: nowrap; margin-right: 2px; }
+  .ai-level-tab { flex: 1; height: 28px; border-radius: 5px; border: 1.5px solid var(--border-color); background: #1a1d19; color: var(--text-muted); font-size: 0.8rem; font-weight: 800; cursor: pointer; }
+  .ai-level-tab.active { background: #3a4a35; border-color: #8fc27a; color: #d6f0c6; }
+  .unit.ai-actor { box-shadow: 0 0 0 2px #ffd54f, 0 0 12px 4px rgba(255, 213, 79, 0.85); animation: aiPulse 0.45s ease-in-out infinite alternate; }
+  .unit.ai-target { box-shadow: 0 0 0 2px #ff6b5e, 0 0 12px 4px rgba(255, 107, 94, 0.85); }
+  @keyframes aiPulse { from { filter: brightness(1); } to { filter: brightness(1.55); } }   /* 온라인 대전 모드: 2P 탭 숨김 */
   /* [v30] 현재 선택된 국가로 자동 편성 버튼 (진형 배치 초기화/저장 아래, 2칸 전체 너비) */
   .auto-deploy-btn { grid-column: 1 / -1; height: 32px; padding: 0 8px; border-radius: 5px; border: 1px solid #4f7fa8; background: #1d2a35; color: #9cc7ea; font-size: 0.76rem; font-weight: 800; cursor: pointer; }
   .auto-deploy-btn:active { filter: brightness(1.25); }
@@ -1784,7 +1792,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
     <button class="intro-start-btn" onclick="openTutorialNotice()">듀토리얼</button>
   </div>
-  <div class="intro-version">v3.0</div>
+  <div class="intro-version">v3.1</div>
 </section>
 
 <main>
@@ -1839,6 +1847,13 @@
         <button class="mode-tab active" data-mode="practice" onclick="setPlayMode('practice')">2인 연습</button>
         <button class="mode-tab" data-mode="ai" onclick="setPlayMode('ai')">AI 대전</button>
         <button class="mode-tab" data-mode="online" onclick="setPlayMode('online')">온라인 대전</button>
+      </div>
+      <!-- [v31] AI 난이도 (AI 대전 모드에서만 표시) -->
+      <div class="ai-level-row" id="aiLevelRow" style="display:none;">
+        <span class="ai-level-label">AI 난이도</span>
+        <button class="ai-level-tab" data-level="easy" onclick="setAiLevel('easy')">쉬움</button>
+        <button class="ai-level-tab active" data-level="normal" onclick="setAiLevel('normal')">보통</button>
+        <button class="ai-level-tab" data-level="hard" onclick="setAiLevel('hard')">어려움</button>
       </div>
       <div class="player-tab-row">
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
@@ -2147,7 +2162,8 @@ const DEFAULT_DEPLOY_SLOTS = [
    [Section 3] 전역 상태 객체 (playerState / battle)
    ============================================================================ */
 let playerState = {
-  mode: 'practice',                        // [v30] 편성 화면 모드: 'practice'(2인 연습) | 'ai'(AI 대전, 준비 중) | 'online'(온라인 대전). 편성 데이터(decks/formations)는 모드와 무관하게 공유
+  aiLevel: 'normal',                       // [v31] AI 난이도: 'easy' | 'normal' | 'hard'
+  mode: 'practice',                        // [v30] 편성 화면 모드: 'practice'(2인 연습) | 'ai'(AI 대전: 로컬 방에서 AI가 2P 조종, v31) | 'online'(온라인 대전). 편성 데이터(decks/formations)는 모드와 무관하게 공유
   nation: '독일',                          // [v25] 현재 편성 중인 플레이어가 고른 국가
   editingPlayer: 1,                       // [v23] 현재 편성 중인 플레이어(1P/2P)
   decks: {                                 // [v23] 플레이어별 저장된 편성 (편성 중인 쪽은 아래 deployedUnits/commanderUid가 원본)
@@ -2705,7 +2721,15 @@ function updateModeUI() {
   const icon = document.getElementById('launchIcon');
   if (icon) icon.innerHTML = mode === 'online' ? TANK_ICON_SVG.replace('%CLS%', '') + TANK_ICON_SVG.replace('%CLS%', ' flip') : TANK_ICON_SVG.replace('%CLS%', '');
   const sub = document.getElementById('launchSub');
-  if (sub) sub.textContent = PLAY_MODE_LABEL[mode];
+  if (sub) sub.textContent = PLAY_MODE_LABEL[mode] + (mode === 'ai' ? ' · ' + AI_LEVEL_LABEL[playerState.aiLevel] : '');
+  const lv = document.getElementById('aiLevelRow');
+  if (lv) { lv.style.display = mode === 'ai' ? 'flex' : 'none'; lv.querySelectorAll('.ai-level-tab').forEach(t => t.classList.toggle('active', t.dataset.level === playerState.aiLevel)); }
+}
+function setAiLevel(level) {
+  if (!AI_LEVEL_LABEL[level]) return;
+  playerState.aiLevel = level;
+  try { localStorage.setItem('armorChess1946.aiLevel', level); } catch (e) { /* 저장소 사용 불가 */ }
+  updateModeUI();
 }
 function setPlayMode(mode) {
   if (!PLAY_MODE_LABEL[mode] || mode === playerState.mode) return;
@@ -2737,10 +2761,9 @@ function launchMode(btn, kind) {
   kind = kind || playerState.mode;   // [v30] 출격 버튼 하나: 현재 선택된 모드로 진행
   if (modeLaunchBusy) return;
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const showAiNotice = () => showInfoModal('🤖 AI 대전', 'AI 대전은 현재 준비 중입니다.<br><span style="font-size:0.82rem; color:var(--text-muted);">지금은 2인 연습 또는 온라인 대전을 이용해 주세요.</span>');
-  const go = kind === 'online' ? openOnlineFromDeck : kind === 'ai' ? showAiNotice : applyDeckToBattle;
-  if (kind === 'ai' || !deckReadyFor(kind)) {
-    // 화면 전환이 없는 경우(AI 대전 준비 중 안내 / 편성 미완성 안내): 누르는 모션(눌림·리벳 빛·진동)만 보여준 뒤 안내 모달을 띄운다
+  const go = kind === 'online' ? openOnlineFromDeck : kind === 'ai' ? startAiBattle : applyDeckToBattle;
+  if (!deckReadyFor(kind === 'ai' ? 'practice' : kind)) {
+    // 화면 전환이 없는 경우(편성 미완성 안내): 누르는 모션(눌림·리벳 빛·진동)만 보여준 뒤 안내 모달을 띄운다
     if (reduce) { go(); return; }
     modeLaunchBusy = true;
     btn.classList.add('pressing');
@@ -2775,6 +2798,1179 @@ function launchMode(btn, kind) {
   bar.addEventListener('wheel', e => { e.preventDefault(); }, { passive: false });
   bar.addEventListener('dragstart', e => { e.preventDefault(); });
 })();
+/* ===== LOCAL_ENGINE_BEGIN =====
+   서버(online/src/rules.js + battle.js)와 같은 규칙 엔진을 그대로 복사한 것 (import/export만 제거, IIFE로 감싸 전역 이름과 충돌하지 않게 함).
+   AI 대전은 이 엔진으로 서버 없이 규칙·주사위를 판정한다. 서버 규칙을 바꾸면 이 블록도 같은 내용으로 다시 만들어야 한다(개발 노트 참조). */
+const LocalEngine = (function () {
+/* 1946: 기갑 체스 — 서버/클라이언트 공용 규칙 (DOM 의존 없음)
+   상수, 편성 검증, 전투 시작용 유닛 생성. (전투 규칙은 battle.js) */
+
+const RULES_VERSION = 2;   // v28 사격·승패·재경기 추가로 프로토콜이 바뀌어 1 → 2
+
+const CLASS_STATS = {
+  '경전차':   { hp: 5, mov: 3, rng: 2, pen: 3, armF: 7,  armS: 5, armR: 3, hasTurret: true  },
+  '중형전차': { hp: 7, mov: 2, rng: 2, pen: 5, armF: 8,  armS: 7, armR: 5, hasTurret: true  },
+  '중전차':   { hp: 8, mov: 1, rng: 3, pen: 6, armF: 10, armS: 9, armR: 7, hasTurret: true  },
+  '구축전차': { hp: 4, mov: 1, rng: 4, pen: 7, armF: 6,  armS: 4, armR: 3, hasTurret: false }
+};
+
+const TANK_DB = [
+  { id: 'ger_pz2',      name: '2호전차',     nation: '독일', type: '경전차' },
+  { id: 'ger_pantherD', name: '판터D',       nation: '독일', type: '중형전차' },
+  { id: 'ger_tiger1',   name: '티거I',       nation: '독일', type: '중전차' },
+  { id: 'ger_jpanther', name: '야크트판터',  nation: '독일', type: '구축전차' },
+  { id: 'usa_stuart',   name: 'M5 스튜어트', nation: '미국', type: '경전차' },
+  { id: 'usa_sherman',  name: 'M4 셔먼',     nation: '미국', type: '중형전차' },
+  { id: 'usa_pershing', name: 'M26 퍼싱',    nation: '미국', type: '중전차' },
+  { id: 'usa_hellcat',  name: 'M18 헬캣',    nation: '미국', type: '구축전차' },
+  { id: 'ussr_bt7',     name: 'BT-7',        nation: '소련', type: '경전차' },
+  { id: 'ussr_t3485',   name: 'T-34/85',     nation: '소련', type: '중형전차' },
+  { id: 'ussr_is2',     name: 'IS-2',        nation: '소련', type: '중전차' },
+  { id: 'ussr_su100',   name: 'SU-100',      nation: '소련', type: '구축전차' }
+];
+
+const NATION_ROSTER = {
+  '독일': { '중전차': 2, '중형전차': 2, '구축전차': 2, '경전차': 1 },
+  '미국': { '중전차': 1, '중형전차': 3, '구축전차': 2, '경전차': 1 },
+  '소련': { '중전차': 3, '중형전차': 3, '구축전차': 2, '경전차': 2 }
+};
+
+const MOVE_COST = { '중전차': 6, '중형전차': 4, '구축전차': 3, '경전차': 3 };
+
+function nationMaxUnits(nation) {
+  return Object.values(NATION_ROSTER[nation]).reduce((a, b) => a + b, 0);
+}
+
+/** 좌석별 배치 가능 행: 1P 하단 r=8~9, 2P 상단 r=0~1 */
+function deployRowsFor(seat) {
+  return seat === 1 ? [8, 9] : [0, 1];
+}
+
+/** 편성 검증. 통과하면 정리된 편성을, 실패하면 사유를 돌려준다. */
+function validateFormation(f, seat) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!f || typeof f !== 'object') return bad('형식 오류');
+  const roster = NATION_ROSTER[f.nation];
+  if (!roster) return bad('국가 오류');
+  if (!Array.isArray(f.units) || f.units.length < 1) return bad('전차가 없습니다');
+  if (f.units.length > nationMaxUnits(f.nation)) return bad('최대 편성 대수 초과');
+  if (!Number.isInteger(f.commanderIndex) || f.commanderIndex < 0 || f.commanderIndex >= f.units.length) {
+    return bad('지휘전차 미지정');
+  }
+  const rows = deployRowsFor(seat);
+  const seen = new Set();
+  const counts = {};
+  const units = [];
+  for (const u of f.units) {
+    const tpl = u && TANK_DB.find(t => t.id === u.tankId);
+    if (!tpl) return bad('알 수 없는 전차');
+    if (tpl.nation !== f.nation) return bad('국가 불일치');
+    if (!Number.isInteger(u.r) || !Number.isInteger(u.c)) return bad('좌표 오류');
+    if (!rows.includes(u.r) || u.c < 0 || u.c > 9) return bad('배치 위치 오류');
+    const key = u.r * 10 + u.c;
+    if (seen.has(key)) return bad('중복 칸');
+    seen.add(key);
+    counts[tpl.type] = (counts[tpl.type] || 0) + 1;
+    if (counts[tpl.type] > roster[tpl.type]) return bad('병과 한도 초과');
+    units.push({ tankId: u.tankId, r: u.r, c: u.c });
+  }
+  return { ok: true, formation: { nation: f.nation, units, commanderIndex: f.commanderIndex } };
+}
+
+/** 양쪽 편성으로 전투 유닛 생성 (v28: 시너지 없음, 기본 능력치 그대로) */
+function createUnits(formations) {
+  const units = [];
+  for (const owner of [1, 2]) {
+    const f = formations[owner];
+    f.units.forEach((dep, idx) => {
+      const tpl = TANK_DB.find(t => t.id === dep.tankId);
+      const st = CLASS_STATS[tpl.type];
+      units.push({
+        id: `u${owner}_${idx}`, owner, isCommander: idx === f.commanderIndex,
+        tankId: dep.tankId, name: tpl.name, nation: tpl.nation, type: tpl.type, hasTurret: st.hasTurret,
+        hp: st.hp, maxHp: st.hp, mov: st.mov, rng: st.rng, pen: st.pen,
+        armF: st.armF, armS: st.armS, armR: st.armR,
+        r: dep.r, c: dep.c, hullDir: owner === 1 ? 'N' : 'S',
+        movesUsedThisTurn: 0, attacksUsedThisTurn: 0,
+        evadedThisTurn: false, lastTargetId: null, sovFailed: false
+      });
+    });
+  }
+  return units;
+}
+
+/* 1946: 기갑 체스 — 서버 전투 규칙
+   이동·선회·턴 종료·지휘관 능력·소련 이동 주사위 + 사격(구축전차 회피·관통 판정·경전차 연속 사격)·피해·격파·승패·통계·경전차 비상 회피/선회.
+   DOM 의존 없음. applyAction은 상태(b)를 직접 바꾸고 이벤트를 돌려준다.
+   난수는 rng(n) → 0..n-1 정수 함수로 주입한다(서버=crypto, 테스트=고정값).
+   로그 문장의 좌표·방향은 ⟦p:r,c⟧ / ⟦d:N⟧ 토큰으로 보낸다 — 클라이언트가 자기 화면 기준(2P는 180° 회전)으로 바꿔 표시한다. */
+
+const MAX_TURNS = 25;
+const DIR_LABEL = { N: '상', E: '우', S: '하', W: '좌' };
+const DIRS = ['N', 'E', 'S', 'W'];
+const VEC = { N: [-1, 0], S: [1, 0], W: [0, -1], E: [0, 1] };
+const P = (r, c) => `⟦p:${r},${c}⟧`;   // 좌표 토큰 (기준 좌표, 0부터)
+const D = (d) => `⟦d:${d}⟧`;           // 방향 토큰
+
+const ok = (events) => ({ ok: true, events });
+const fail = (code, message) => ({ ok: false, code, message });
+const log = (text) => ({ k: 'log', text });
+
+const byId = (b, id) => b.units.find(u => u.id === id);
+const unitAt = (b, r, c) => b.units.find(u => u.r === r && u.c === c);
+const cheb = (a, r, c) => Math.max(Math.abs(a.r - r), Math.abs(a.c - c));
+const moveCost = (u) => MOVE_COST[u.type] || 4;
+const isBonusUnit = (b, u) => !!u && b.germanBonusActive && b.buffedUnitId === u.id;
+const canMove = (b, u) => b.remMove >= moveCost(u) || isBonusUnit(b, u);
+const canRotate = (b, u) => b.remMove >= 1 || isBonusUnit(b, u);
+const isInt = (n) => Number.isInteger(n);
+const burstSize = (u) => (u.type === '경전차' ? 2 : 1);
+
+function stepDir(a, c) {
+  if (c.r < a.r) return 'N';
+  if (c.r > a.r) return 'S';
+  return c.c > a.c ? 'E' : 'W';
+}
+
+/* 아군 진영 방향(1P 아래=행 증가, 2P 위=행 감소) 구간이 경로에 있는지 */
+function pathHasHomewardStep(unit, path) {
+  for (let i = 1; i < path.length; i++) {
+    const dr = path[i].r - path[i - 1].r;
+    if (unit.owner === 1 && dr > 0) return true;
+    if (unit.owner === 2 && dr < 0) return true;
+  }
+  return false;
+}
+
+function consumeMove(b, unit, cost = 1) {
+  if (isBonusUnit(b, unit) && b.remMove < cost) b.germanBonusActive = false;
+  else b.remMove = Math.max(0, b.remMove - cost);
+  unit.movesUsedThisTurn++;
+}
+
+/* ---------- 통계 ---------- */
+function newStat(u) {
+  return {
+    id: u.id, owner: u.owner, name: u.name, nation: u.nation, type: u.type, tankId: u.tankId, isCommander: u.isCommander,
+    dmgDealt: 0, shots: 0, hits: 0, kills: 0, bounces: 0, dmgTaken: 0
+  };
+}
+
+/* ---------- 시작 / 턴 ---------- */
+function createBattle(units) {
+  const stats = {};
+  units.forEach(u => { stats[u.id] = newStat(u); });
+  return {
+    units, turn: 1, maxTurns: MAX_TURNS, playerTurnCount: { 1: 0, 2: 0 }, currentPlayer: 1,
+    remMove: 12, remAttack: 2, abilityPhase: null, buffedUnitId: null, germanBonusActive: false,
+    pending: null, gameOver: false, result: null, stats
+  };
+}
+
+function beginBattle(b) {
+  const events = [log('전투 개시 (10×10 일반 전장, 온라인 대전)!')];
+  startTurn(b, 1, events);
+  return events;
+}
+
+function startTurn(b, player, events) {
+  b.currentPlayer = player;
+  b.playerTurnCount[player]++;
+  b.remMove = 12; b.remAttack = 2;
+  b.buffedUnitId = null; b.germanBonusActive = false; b.abilityPhase = null; b.pending = null;
+  b.units.forEach(u => {
+    u.movesUsedThisTurn = 0; u.attacksUsedThisTurn = 0; u.evadedThisTurn = false; u.lastTargetId = null; u.sovFailed = false;
+  });
+  events.push(log(`--- TURN ${b.turn} (${player}P ${b.playerTurnCount[player]}번째 턴) 개시 ---`));
+  const cmd = b.units.find(u => u.owner === player && u.isCommander);
+  if (cmd) {
+    if (cmd.nation === '독일') {
+      b.abilityPhase = 'GER_BUFF';
+      events.push(log('🇩🇪 [독일 지휘관] 주변 3칸 이내 아군 전차 1대를 선택해 전격 지휘(+1) 버프를 부여하세요.'));
+    } else if (cmd.nation === '미국') {
+      b.abilityPhase = 'USA_HEAL';
+      events.push(log('🇺🇸 [미국 지휘관] 반경 2칸 이내 아군 전차 1대를 선택해 D3 내구도 수리를 진행하세요.'));
+    }
+  }
+}
+
+function judgeTurnLimit(b, events) {
+  b.gameOver = true; b.pending = null;
+  const cmd1 = b.units.find(u => u.owner === 1 && u.isCommander);
+  const cmd2 = b.units.find(u => u.owner === 2 && u.isCommander);
+  const hp1 = cmd1 ? cmd1.hp : 0, hp2 = cmd2 ? cmd2.hp : 0;
+  let msg, winner = 0;
+  if (hp1 !== hp2) { winner = hp1 > hp2 ? 1 : 2; msg = `${winner}P 판정승! (지휘전차 잔여 HP 우세)`; }
+  else {
+    const c1 = b.units.filter(u => u.owner === 1).length, c2 = b.units.filter(u => u.owner === 2).length;
+    if (c1 !== c2) { winner = c1 > c2 ? 1 : 2; msg = `${winner}P 판정승! (잔존 전차 수 우세)`; } else msg = '무승부!';
+  }
+  events.push(log(`⏱️ ${b.maxTurns}턴 종료! 지휘전차 HP (1P: ${hp1} vs 2P: ${hp2}) → ${msg}`));
+  b.result = { winner, title: `⏱️ ${b.maxTurns}턴 종료!`, plain: msg };
+}
+
+/* 승리 조건: 상대 지휘전차 격파 또는 상대 전차 전멸 */
+function checkVictory(b, events) {
+  const cmd1 = b.units.find(u => u.owner === 1 && u.isCommander);
+  const cmd2 = b.units.find(u => u.owner === 2 && u.isCommander);
+  const n1 = b.units.filter(u => u.owner === 1).length;
+  const n2 = b.units.filter(u => u.owner === 2).length;
+  let winner = 0, reason = '';
+  if (!cmd2 || n2 === 0) { winner = 1; reason = !cmd2 ? '적 지휘전차 격파' : '적 전차 전멸'; }
+  else if (!cmd1 || n1 === 0) { winner = 2; reason = !cmd1 ? '1P 지휘전차 격파' : '1P 전차 전멸'; }
+  if (!winner) return false;
+  b.gameOver = true; b.pending = null;
+  events.push(log(`🏆 ${winner}P 승리! (${reason})`));
+  b.result = { winner, title: `🏆 ${winner}P 승리!`, plain: reason };
+  return true;
+}
+
+/* ---------- 경로 검증 ---------- */
+function validatePath(b, unit, raw, maxSteps) {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 14) return '경로가 올바르지 않습니다.';
+  const path = [];
+  for (const p of raw) {
+    if (!p || !isInt(p.r) || !isInt(p.c) || p.r < 0 || p.r > 9 || p.c < 0 || p.c > 9) return '경로가 올바르지 않습니다.';
+    path.push({ r: p.r, c: p.c });
+  }
+  if (path[0].r !== unit.r || path[0].c !== unit.c) return '출발 위치가 올바르지 않습니다.';
+  if (path.length - 1 > maxSteps) return `기동 가능 거리(${maxSteps}칸)를 넘었습니다.`;
+  const seen = new Set([path[0].r * 10 + path[0].c]);
+  for (let i = 1; i < path.length; i++) {
+    if (Math.abs(path[i].r - path[i - 1].r) + Math.abs(path[i].c - path[i - 1].c) !== 1) return '경로가 올바르지 않습니다.';
+    const key = path[i].r * 10 + path[i].c;
+    if (seen.has(key)) return '경로가 올바르지 않습니다.';
+    seen.add(key);
+    if (unitAt(b, path[i].r, path[i].c)) return '막힌 칸이 있습니다.';
+  }
+  return path;
+}
+
+function doMove(b, unit, path, note, events) {
+  const end = path[path.length - 1];
+  const startDir = unit.hullDir;
+  const finalDir = stepDir(path[path.length - 2], end);
+  const cost = moveCost(unit);
+  const usedBonus = isBonusUnit(b, unit) && b.remMove < cost;
+  consumeMove(b, unit, cost);
+  events.push(log(`${b.currentPlayer}P [${unit.name}] → ${P(end.r, end.c)} 이동 (${note}차체:${D(finalDir)} 자동 선회, ${usedBonus ? '보너스 이동' : '기동 -' + cost})`));
+  events.push({ k: 'move', unitId: unit.id, path, startDir, finalDir });
+  unit.r = end.r; unit.c = end.c; unit.hullDir = finalDir;
+}
+
+/* ---------- 사격 판정 보조 ---------- */
+/* 사선·사거리 기준 대상 (경전차 묶음의 2번째 발은 직전 대상만) */
+function rawTargets(b, u) {
+  const dirs = u.hasTurret ? ['N', 'S', 'W', 'E'] : [u.hullDir];
+  const out = [];
+  for (const d of dirs) {
+    const [dr, dc] = VEC[d];
+    for (let s = 1; s <= u.rng; s++) {
+      const r = u.r + dr * s, c = u.c + dc * s;
+      if (r < 0 || r > 9 || c < 0 || c > 9) break;
+      const x = unitAt(b, r, c);
+      if (x) { if (x.owner !== u.owner) out.push(x); break; }
+    }
+  }
+  if (u.type === '경전차' && u.attacksUsedThisTurn % 2 === 1) return out.filter(t => t.id === u.lastTargetId);
+  return out;
+}
+
+/* 묶음 기준 사격 가능 여부: 묶음 진행 중이면 같은 대상이 사선 안에, 0번째 묶음은 사격 포인트(또는 독일 보너스), 1번째 묶음은 독일 버프 전용 */
+function canAttack(b, u) {
+  const k = u.attacksUsedThisTurn, B = burstSize(u);
+  if (k % B !== 0) return rawTargets(b, u).length > 0;
+  const burst = k / B;
+  if (burst === 0) return b.remAttack > 0 || isBonusUnit(b, u);
+  if (burst === 1) return isBonusUnit(b, u);
+  return false;
+}
+
+function hitAspect(a, t) {
+  const dr = Math.sign(t.r - a.r), dc = Math.sign(t.c - a.c);
+  const f = VEC[t.hullDir];
+  const dot = dr * f[0] + dc * f[1];
+  if (dot === -1) return { side: '정면', armor: t.armF };
+  if (dot === 1) return { side: '후면', armor: t.armR };
+  return { side: '측면', armor: t.armS };
+}
+
+/* 사격 포인트 소모: 묶음의 첫 발에서만 (0번째 묶음=사격 포인트, 1번째 묶음=독일 보너스) */
+function consumeAttack(b, u) {
+  const k = u.attacksUsedThisTurn, B = burstSize(u);
+  if (k % B === 0) {
+    const burst = k / B;
+    if (burst === 0) {
+      if (isBonusUnit(b, u) && b.remAttack <= 0) b.germanBonusActive = false;
+      else b.remAttack = Math.max(0, b.remAttack - 1);
+    } else if (isBonusUnit(b, u)) b.germanBonusActive = false;
+  }
+  u.attacksUsedThisTurn++;
+}
+
+function forfeitRemainder(u) {
+  const B = burstSize(u), k = u.attacksUsedThisTurn;
+  if (k % B !== 0) u.attacksUsedThisTurn = Math.ceil(k / B) * B;
+}
+
+/* 결과 확인 후 이어서 쏠 수 있는 종류: 'chain'(같은 묶음 둘째 발) / 'extend'(독일 버프 경전차의 한 묶음 더) / 'end' */
+function shotOption(b, a, t, dmg) {
+  if (a.type === '경전차' && t.hp - dmg > 0) {
+    const next = a.attacksUsedThisTurn + 1;
+    if (next % burstSize(a) !== 0) return 'chain';
+    if (next === burstSize(a) && isBonusUnit(b, a)) return 'extend';
+  }
+  return 'end';
+}
+
+function shotPending(seat, a, t) {
+  return { kind: t.type === '구축전차' ? 'TD_DODGE_ROLL' : 'PEN_ROLL', seat, attackerId: a.id, targetId: t.id };
+}
+
+function evasionCells(b, u) {
+  const seen = new Set([u.r * 10 + u.c]);
+  const q = [{ r: u.r, c: u.c, d: 0 }];
+  const out = [];
+  while (q.length) {
+    const cur = q.shift();
+    if (cur.d >= 2) continue;
+    for (const v of Object.values(VEC)) {
+      const r = cur.r + v[0], c = cur.c + v[1];
+      if (r < 0 || r > 9 || c < 0 || c > 9) continue;
+      const k = r * 10 + c;
+      if (seen.has(k) || unitAt(b, r, c)) continue;
+      seen.add(k); q.push({ r, c, d: cur.d + 1 }); out.push({ r, c });
+    }
+  }
+  return out;
+}
+
+function offerEvasion(b, a, events) {
+  if (a.type === '경전차' && b.units.includes(a) && !a.evadedThisTurn && evasionCells(b, a).length > 0) {
+    b.pending = { kind: 'EVASION', seat: a.owner, unitId: a.id };
+    events.push(log(`🚀 [${a.name}] 사격 후 비상 회피 기동 가능 (2칸 이내)`));
+  }
+}
+
+/* ---------- 행동 ---------- */
+function applyAction(b, seat, m, rng) {
+  if (b.gameOver) return fail('INVALID_PHASE', '이미 종료된 전투입니다.');
+  if (seat !== b.currentPlayer) return fail('NOT_YOUR_TURN', '상대 턴입니다.');
+  const events = [];
+
+  if (b.pending) {
+    const p = b.pending;
+    if (p.seat !== seat) return fail('NOT_YOUR_TURN', '상대 턴입니다.');
+    switch (p.kind) {
+      case 'HEAL_ROLL': case 'SOV_ROLL': case 'TD_DODGE_ROLL': case 'PEN_ROLL':
+        if (m.t === 'DICE_ROLL_REQ') return rollPending(b, seat, rng, events);
+        return fail('INVALID_PHASE', '주사위 판정을 먼저 진행하세요.');
+      case 'SOV_CHOICE':
+        if (m.t === 'MOVE_CHOICE') return moveChoice(b, seat, m, events);
+        return fail('INVALID_PHASE', '이동 여부를 먼저 선택하세요.');
+      case 'SHOT_CHOICE':
+        if (m.t === 'SHOT_CHOICE') return shotChoice(b, seat, m, rng, events);
+        return fail('INVALID_PHASE', '사격 결과를 먼저 확인하세요.');
+      case 'EVASION':
+        if (m.t === 'EVASION_MOVE') return evasionMove(b, seat, m, events);
+        if (m.t === 'EVASION_SKIP') {
+          b.pending = null;
+          events.push(log('⏭️ 경전차 비상 회피 기동을 사용하지 않았습니다.'));
+          return ok(events);
+        }
+        return fail('INVALID_PHASE', '비상 회피 기동을 하거나 건너뛰세요.');
+      case 'EVASION_ROTATE':
+        if (m.t === 'UNIT_ROTATE') return evasionRotate(b, seat, m, events);
+        if (m.t === 'EVASION_ROTATE_SKIP') {
+          const u = byId(b, p.unitId);
+          b.pending = null;
+          events.push(log(`⏭️ [${u ? u.name : ''}] 비상 선회를 하지 않았습니다.`));
+          return ok(events);
+        }
+        return fail('INVALID_PHASE', '비상 선회를 하거나 건너뛰세요.');
+      default: return fail('INVALID_PHASE');
+    }
+  }
+
+  switch (m.t) {
+    case 'ABILITY_SKIP': {
+      if (!b.abilityPhase) return fail('INVALID_PHASE');
+      b.abilityPhase = null;
+      events.push(log('⏭️ 지휘관 특수능력 사용을 건너뛰었습니다.'));
+      return ok(events);
+    }
+    case 'ABILITY_USE': return abilityUse(b, seat, m, events);
+    case 'UNIT_MOVE': return actionMove(b, seat, m, events);
+    case 'UNIT_ROTATE': return actionRotate(b, seat, m, events);
+    case 'ATTACK': return actionAttack(b, seat, m, events);
+    case 'END_TURN': return actionEndTurn(b, events);
+    default: return fail('INVALID_PHASE', '지원하지 않는 행동입니다.');
+  }
+}
+
+function abilityUse(b, seat, m, events) {
+  if (!b.abilityPhase) return fail('INVALID_PHASE');
+  const cmd = b.units.find(u => u.owner === seat && u.isCommander);
+  const t = byId(b, m.targetId);
+  if (!cmd || !t || t.owner !== seat) return fail('ILLEGAL_ACTION', '대상이 올바르지 않습니다.');
+  if (b.abilityPhase === 'GER_BUFF') {
+    if (t.id === cmd.id || cheb(cmd, t.r, t.c) > 3) return fail('ILLEGAL_ACTION', '범위(3칸) 안의 다른 아군 전차를 선택하세요.');
+    b.buffedUnitId = t.id; b.germanBonusActive = true; b.abilityPhase = null;
+    events.push(log(`🇩🇪 [독일 지휘관] [${t.name}]에 전격 지휘(+1) 버프 부여! (연속 2회 이동 또는 사격 가능)`));
+    return ok(events);
+  }
+  if (b.abilityPhase === 'USA_HEAL') {
+    if (cheb(cmd, t.r, t.c) > 2) return fail('ILLEGAL_ACTION', '범위(2칸) 안의 아군 전차를 선택하세요.');
+    if (t.hp >= t.maxHp) return fail('ILLEGAL_ACTION', `[${t.name}]의 내구도가 충분합니다.`);
+    b.pending = { kind: 'HEAL_ROLL', seat, targetId: t.id };
+    return ok(events);
+  }
+  return fail('INVALID_PHASE');
+}
+
+function actionMove(b, seat, m, events) {
+  if (b.abilityPhase) return fail('INVALID_PHASE', '지휘관 능력을 먼저 사용하거나 건너뛰세요.');
+  const unit = byId(b, m.unitId);
+  if (!unit || unit.owner !== seat) return fail('ILLEGAL_ACTION', '내 전차가 아닙니다.');
+  if (!canMove(b, unit)) return fail('ILLEGAL_ACTION', '기동 포인트가 부족합니다.');
+  const path = validatePath(b, unit, m.path, unit.mov);
+  if (typeof path === 'string') return fail('ILLEGAL_ACTION', path);
+
+  if (unit.nation === '소련' && !pathHasHomewardStep(unit, path)) {
+    // 소련 국가룰: 아군 진영 방향이 아닌 일반 이동은 주사위. 이미 이번 턴 실패한 전차는 주사위 없이 내구도 -1 이동 여부만 묻는다.
+    b.pending = unit.sovFailed
+      ? { kind: 'SOV_CHOICE', seat, unitId: unit.id, path, dv: 0 }
+      : { kind: 'SOV_ROLL', seat, unitId: unit.id, path };
+    return ok(events);
+  }
+  doMove(b, unit, path, '', events);
+  return ok(events);
+}
+
+/* 사격 요청: 사선·사거리·묶음 규칙 검증 후 회피(구축전차) 또는 관통 판정 대기 상태로 */
+function actionAttack(b, seat, m, events) {
+  if (b.abilityPhase) return fail('INVALID_PHASE', '지휘관 능력을 먼저 사용하거나 건너뛰세요.');
+  const a = byId(b, m.attackerId);
+  const t = byId(b, m.targetId);
+  if (!a || a.owner !== seat) return fail('ILLEGAL_ACTION', '내 전차가 아닙니다.');
+  if (!t || t.owner === seat) return fail('ILLEGAL_ACTION', '사격 대상이 올바르지 않습니다.');
+  if (!canAttack(b, a)) return fail('ILLEGAL_ACTION', '사격할 수 없습니다. (사격 포인트 부족 또는 연속 사격 불가)');
+  if (!rawTargets(b, a).some(x => x.id === t.id)) return fail('ILLEGAL_ACTION', '사거리 또는 사선 밖의 대상입니다.');
+  b.pending = shotPending(seat, a, t);
+  events.push(log(`🎯 ${seat}P [${a.name}] → [${t.name}] 사격 개시`));
+  return ok(events);
+}
+
+function rollPending(b, seat, rng, events) {
+  const p = b.pending;
+  if (p.kind === 'HEAL_ROLL') {
+    const t = byId(b, p.targetId);
+    const value = [1, 1, 2, 2, 3, 3][rng(6)];
+    const prev = t.hp;
+    t.hp = Math.min(t.maxHp, prev + value);
+    events.push({ k: 'dice', seat, mode: 'USA_HEAL', value });
+    events.push(log(`🇺🇸 [미국 지휘관] D3 주사위(${value}) → [${t.name}] 내구도 ${prev} → ${t.hp} 회복!`));
+    b.abilityPhase = null; b.pending = null;
+    return ok(events);
+  }
+  if (p.kind === 'SOV_ROLL') {
+    const unit = byId(b, p.unitId);
+    const dv = rng(6) + 1;
+    events.push({ k: 'dice', seat, mode: 'SOV_MOVE', value: dv });
+    if (dv >= 3) {
+      b.pending = null;
+      doMove(b, unit, p.path, `🎲${dv} 패널티 없음, `, events);
+    } else {
+      unit.sovFailed = true;
+      b.pending = { kind: 'SOV_CHOICE', seat, unitId: unit.id, path: p.path, dv };
+      events.push(log(`🎲 ${seat}P [${unit.name}] 이동 주사위 ${dv} → 내구도 -1을 감수해야 이동할 수 있습니다.`));
+    }
+    return ok(events);
+  }
+  if (p.kind === 'TD_DODGE_ROLL') {   // 구축전차 회피: 5·6이면 사격이 빗나간다
+    const a = byId(b, p.attackerId), t = byId(b, p.targetId);
+    const dv = rng(6) + 1;
+    events.push({ k: 'dice', seat, mode: 'TD_DODGE', value: dv });
+    if (dv >= 5) {
+      b.pending = { kind: 'SHOT_CHOICE', seat, attackerId: a.id, targetId: t.id, missed: true, dodgeDv: dv, dmg: 0, opt: shotOption(b, a, t, 0) };
+    } else {
+      b.pending = { kind: 'PEN_ROLL', seat, attackerId: a.id, targetId: t.id, dodgeDv: dv };
+    }
+    return ok(events);
+  }
+  if (p.kind === 'PEN_ROLL') {   // 관통 판정: 피해 = 관통 + 주사위 + 1 - 장갑 (0 이하면 도탄)
+    const a = byId(b, p.attackerId), t = byId(b, p.targetId);
+    const asp = hitAspect(a, t);
+    const dv = rng(6) + 1;
+    const raw = a.pen + dv + 1 - asp.armor;
+    const dmg = raw > 0 ? raw : 0;
+    events.push({ k: 'dice', seat, mode: 'PEN', value: dv, pen: a.pen, armor: asp.armor, side: asp.side, raw });
+    b.pending = {
+      kind: 'SHOT_CHOICE', seat, attackerId: a.id, targetId: t.id, missed: false, dodgeDv: p.dodgeDv || 0,
+      dv, pen: a.pen, armor: asp.armor, side: asp.side, raw, dmg, opt: shotOption(b, a, t, dmg)
+    };
+    return ok(events);
+  }
+  return fail('INVALID_PHASE');
+}
+
+/* 사격 결과 적용: 피해·사격 포인트·통계·격파. chain=true면 같은 대상에게 이어서 쏘므로 묶음/격파 후처리를 하지 않는다 */
+function applyShot(b, a, t, p, chain, events) {
+  const seat = a.owner;
+  const applied = Math.min(p.dmg, t.hp);
+  t.hp -= p.dmg;
+  consumeAttack(b, a);
+  if (!chain) forfeitRemainder(a);
+  a.lastTargetId = t.id;
+
+  const as = b.stats[a.id], ts = b.stats[t.id];
+  if (as) { as.shots++; if (p.dmg > 0) { as.hits++; as.dmgDealt += applied; } }
+  if (ts && !p.missed) { if (p.dmg > 0) ts.dmgTaken += applied; else ts.bounces++; }
+
+  if (p.missed) {
+    events.push(log(`💨 ${seat}P [${a.name}] → [${t.name}] 사격 빗나감 (회피 주사위 ${p.dodgeDv})`));
+  } else {
+    const detail = p.raw > 0
+      ? `관통(${p.pen})+🎲(${p.dv})+1 - ${p.side}장갑(${p.armor}) = ${p.dmg} 피해!`
+      : `관통(${p.pen})+🎲(${p.dv})+1 - ${p.side}장갑(${p.armor}) = ${p.raw} → 🛡️ 도탄!`;
+    events.push(log(`💥 ${seat}P [${a.name}] → [${t.name}] ${p.side} 사격: ${detail}`));
+  }
+  events.push({ k: 'shot', attackerId: a.id, targetId: t.id, dmg: applied, missed: !!p.missed });
+
+  if (chain && t.hp > 0) return;
+
+  if (t.hp <= 0) {
+    t.hp = 0;
+    if (as) as.kills++;
+    events.push(log(`🔥 ${t.isCommander ? '지휘전차 ' : ''}[${t.name}] 격파됨!`));
+    events.push({ k: 'destroyed', unitId: t.id, name: t.name, owner: t.owner, isCommander: t.isCommander });
+    b.units = b.units.filter(u => u.id !== t.id);
+  }
+  b.pending = null;
+  checkVictory(b, events);
+  if (!b.gameOver) offerEvasion(b, a, events);
+}
+
+function shotChoice(b, seat, m, rng, events) {
+  const p = b.pending;
+  const a = byId(b, p.attackerId), t = byId(b, p.targetId);
+  if (!a || !t) { b.pending = null; return fail('ILLEGAL_ACTION', '사격 상태가 올바르지 않습니다.'); }
+  if (m.action !== 'chain' && m.action !== 'end') return fail('ILLEGAL_ACTION', '선택이 올바르지 않습니다.');
+  if (m.action === 'chain') {
+    if (p.opt !== 'chain' && p.opt !== 'extend') return fail('ILLEGAL_ACTION', '연속 사격을 할 수 없습니다.');
+    applyShot(b, a, t, p, true, events);
+    b.pending = shotPending(seat, a, t);
+    if (!canAttack(b, a) || !rawTargets(b, a).some(x => x.id === t.id)) {   // 방어적 처리: 이어 쏠 수 없으면 여기서 마무리
+      b.pending = null;
+      forfeitRemainder(a);
+      offerEvasion(b, a, events);
+      return ok(events);
+    }
+    return rollPending(b, seat, rng, events);   // 연속 사격은 바로 다음 판정 주사위를 굴린다
+  }
+  applyShot(b, a, t, p, false, events);
+  return ok(events);
+}
+
+function moveChoice(b, seat, m, events) {
+  const p = b.pending;
+  if (p.kind !== 'SOV_CHOICE') return fail('INVALID_PHASE');
+  const unit = byId(b, p.unitId);
+  if (m.pay) {
+    if (unit.hp <= 1) return fail('ILLEGAL_ACTION', '내구도가 1이라 패널티 이동을 선택할 수 없습니다.');
+    unit.hp -= 1; unit.sovFailed = false; b.pending = null;
+    if (b.stats[unit.id]) b.stats[unit.id].dmgTaken++;
+    events.push(log(`🎲 ${seat}P [${unit.name}] ${p.dv ? '이동 주사위 ' + p.dv + ' → ' : '이전 판정 실패 → '}내구도 -1 (HP ${unit.hp}/${unit.maxHp})`));
+    doMove(b, unit, p.path, '내구도 -1, ', events);
+  } else {
+    b.pending = null;   // sovFailed는 유지: 이번 턴 다시 전진하려 하면 내구도 -1 안내가 다시 뜬다
+    events.push(log(`🎲 ${seat}P [${unit.name}] 이동 포기 (소모 없음)`));
+  }
+  return ok(events);
+}
+
+function actionRotate(b, seat, m, events) {
+  if (b.abilityPhase) return fail('INVALID_PHASE', '지휘관 능력을 먼저 사용하거나 건너뛰세요.');
+  const unit = byId(b, m.unitId);
+  if (!unit || unit.owner !== seat) return fail('ILLEGAL_ACTION', '내 전차가 아닙니다.');
+  if (!DIRS.includes(m.dir) || m.dir === unit.hullDir) return fail('ILLEGAL_ACTION', '선회 방향이 올바르지 않습니다.');
+  if (!canRotate(b, unit)) return fail('ILLEGAL_ACTION', '기동 포인트가 부족합니다.');
+  const from = unit.hullDir;
+  consumeMove(b, unit, 1);
+  unit.hullDir = m.dir;
+  events.push(log(`🔄 ${seat}P [${unit.name}] 차체 선회 → ${D(m.dir)} (기동 -1)`));
+  events.push({ k: 'rotate', unitId: unit.id, from, to: m.dir });
+  return ok(events);
+}
+
+/* 경전차 비상 회피: 사격 직후 2칸 이내, 기동 포인트 소모 없음, 턴당 1회 (건너뛰면 사용한 것으로 치지 않음) */
+function evasionMove(b, seat, m, events) {
+  const unit = byId(b, b.pending.unitId);
+  if (!unit) { b.pending = null; return fail('ILLEGAL_ACTION', '전차를 찾을 수 없습니다.'); }
+  const path = validatePath(b, unit, m.path, 2);
+  if (typeof path === 'string') return fail('ILLEGAL_ACTION', path);
+  const end = path[path.length - 1];
+  const startDir = unit.hullDir;
+  const finalDir = stepDir(path[path.length - 2], end);
+  unit.evadedThisTurn = true;
+  events.push(log(`🚀 ${seat}P [${unit.name}] 비상 회피 → ${P(end.r, end.c)} (차체:${D(finalDir)})`));
+  events.push({ k: 'move', unitId: unit.id, path, startDir, finalDir });
+  unit.r = end.r; unit.c = end.c; unit.hullDir = finalDir;
+  b.pending = { kind: 'EVASION_ROTATE', seat, unitId: unit.id };   // 이어서 비상 선회(무료, 선택)
+  return ok(events);
+}
+
+function evasionRotate(b, seat, m, events) {
+  const unit = byId(b, b.pending.unitId);
+  if (!unit || m.unitId !== unit.id) return fail('ILLEGAL_ACTION', '전차가 올바르지 않습니다.');
+  if (!DIRS.includes(m.dir) || m.dir === unit.hullDir) return fail('ILLEGAL_ACTION', '선회 방향이 올바르지 않습니다.');
+  const from = unit.hullDir;
+  unit.hullDir = m.dir;
+  b.pending = null;
+  events.push(log(`🔄 ${seat}P [${unit.name}] 비상 선회 → ${D(m.dir)} (기동 소모 없음)`));
+  events.push({ k: 'rotate', unitId: unit.id, from, to: m.dir });
+  return ok(events);
+}
+
+function actionEndTurn(b, events) {
+  b.abilityPhase = null;
+  let next = 1;
+  if (b.currentPlayer === 1) next = 2; else { next = 1; b.turn++; }
+  if (b.turn > b.maxTurns) { judgeTurnLimit(b, events); return ok(events); }
+  startTurn(b, next, events);
+  return ok(events);
+}
+
+  return { RULES_VERSION, validateFormation, createUnits, createBattle, beginBattle, applyAction,
+    rawTargets, canAttack, canMove, canRotate, hitAspect, evasionCells, moveCost, isBonusUnit, burstSize,
+    VEC, DIRS, stepDir, pathHasHomewardStep, CLASS_STATS, MOVE_COST };
+})();
+/* ===== LOCAL_ENGINE_END ===== */
+
+/* ===== ARMOR_AI_BEGIN =====
+   AI 대전 상대(2P) 정책. LocalEngine(서버와 같은 규칙 엔진)의 상태 b를 보고 "다음에 보낼 메시지 1개"를 돌려준다.
+   decide(b, seat, level, mem) → { msg, ui:{actor,target,kind} } | null(내 차례 아님)
+   level: 'easy' | 'normal' | 'hard'.  mem: 호출 사이에 유지되는 메모(턴이 바뀌면 자동 초기화).
+   엔진이 쓰는 판정 함수(rawTargets/canAttack/canMove 등)를 그대로 써서 엔진이 거절할 행동은 만들지 않는다. */
+const ArmorAI = (function (E) {
+  'use strict';
+  const VEC = E.VEC, DIRS = ['N', 'E', 'S', 'W'];
+  const inb = (r, c) => r >= 0 && r <= 9 && c >= 0 && c <= 9;
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const pick = (a) => a[rnd(a.length)];
+  const cheb = (a, r, c) => Math.max(Math.abs(a.r - r), Math.abs(a.c - c));
+  const man = (a, r, c) => Math.abs(a.r - r) + Math.abs(a.c - c);
+  const VALUE = { '중전차': 5, '중형전차': 4, '구축전차': 3.5, '경전차': 2.5 };        // 기물 가치(손실 평가용)
+  const REACH = { '중전차': 1, '중형전차': 2, '구축전차': 1, '경전차': 3 };            // 적이 한 번 이동으로 닿을 수 있는 칸 수(위협 추정용)
+  const ADV_W = { '중전차': 0.2, '중형전차': 0.2, '구축전차': 0.07, '경전차': 0.22 };  // 적 지휘전차 쪽으로 전진하려는 정도
+  const other = (s) => (s === 1 ? 2 : 1);
+
+  /* ---------- 피해 기대값 ---------- */
+  const expCache = {};
+  function shotStats(pen, armor, hp, isTD) {
+    const key = pen + ',' + armor + ',' + hp + ',' + (isTD ? 1 : 0);
+    if (expCache[key]) return expCache[key];
+    let exp = 0, kill = 0;
+    for (let dv = 1; dv <= 6; dv++) { const raw = pen + dv + 1 - armor, d = raw > 0 ? raw : 0; exp += d; if (d >= hp) kill++; }
+    exp /= 6; kill /= 6;
+    if (isTD) { exp *= 4 / 6; kill *= 4 / 6; }     // 구축전차는 회피(5·6)로 1/3 빗나감
+    return (expCache[key] = { exp, kill });
+  }
+  function armorVs(ar, ac, tr, tc, dir, st) {      // 공격자(ar,ac)가 차체 방향 dir인 목표(tr,tc)를 쏠 때의 장갑
+    const dr = Math.sign(tr - ar), dc = Math.sign(tc - ac), f = VEC[dir];
+    const dot = dr * f[0] + dc * f[1];
+    return dot === -1 ? st.armF : dot === 1 ? st.armR : st.armS;
+  }
+  function attackValue(level, att, t, fr, fc) {
+    const st = shotStats(att.pen, armorVs(fr, fc, t.r, t.c, t.hullDir, t), t.hp, t.type === '구축전차');
+    let exp = st.exp, kill = st.kill;
+    if (att.type === '경전차') { exp *= 1.7; kill = Math.min(1, kill * 1.8); }   // 2연속 사격
+    if (level === 'hard') return exp + kill * (3 + VALUE[t.type]) + (t.isCommander ? exp * 0.9 + kill * 40 : 0);
+    return exp + kill * 3 + (t.isCommander ? exp * 0.5 : 0);
+  }
+
+  /* ---------- 보드 보조 ---------- */
+  const occOf = (b) => { const m = new Map(); b.units.forEach(u => m.set(u.r * 10 + u.c, u)); return m; };
+  function visibleTargets(occ, u, r, c, dir) {   // (r,c)에서 dir을 보고 있을 때 사선·사거리 안의 적 (u 자신의 원래 칸은 무시)
+    const out = [];
+    for (const d of (u.hasTurret ? DIRS : [dir])) {
+      for (let s = 1; s <= u.rng; s++) {
+        const rr = r + VEC[d][0] * s, cc = c + VEC[d][1] * s;
+        if (!inb(rr, cc)) break;
+        const x = occ.get(rr * 10 + cc);
+        if (x && x.id !== u.id) { if (x.owner !== u.owner) out.push(x); break; }
+      }
+    }
+    return out;
+  }
+  function reachStates(occ, u, maxSteps) {      // 이동 가능한 (칸, 도착 방향, 경로) 전부
+    const out = [], seen = new Set();
+    let frontier = [{ r: u.r, c: u.c, path: [{ r: u.r, c: u.c }] }];
+    for (let step = 1; step <= maxSteps; step++) {
+      const next = [];
+      for (const f of frontier) for (const d of DIRS) {
+        const nr = f.r + VEC[d][0], nc = f.c + VEC[d][1];
+        if (!inb(nr, nc) || occ.has(nr * 10 + nc)) continue;
+        if (f.path.some(p => p.r === nr && p.c === nc)) continue;
+        const key = nr + ',' + nc + ',' + d;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const path = f.path.concat([{ r: nr, c: nc }]);
+        out.push({ r: nr, c: nc, dir: d, path });
+        next.push({ r: nr, c: nc, path });
+      }
+      frontier = next;
+    }
+    return out;
+  }
+
+  /* ---------- 위협 지도: 상대가 다음 턴에 (이동 후) 이 칸의 내 전차를 쏠 때의 기대 피해 (내 차체 방향별) ---------- */
+  function buildThreat(b, seat, occ) {
+    const T = { N: new Float32Array(100), E: new Float32Array(100), S: new Float32Array(100), W: new Float32Array(100) };
+    for (const e of b.units) {
+      if (e.owner === seat) continue;
+      const reach = REACH[e.type];
+      const Ys = [{ r: e.r, c: e.c, w: 1 }];
+      const seen = new Set([e.r * 10 + e.c]);
+      let fr = [{ r: e.r, c: e.c }];
+      for (let s = 1; s <= reach; s++) {
+        const nx = [];
+        for (const f of fr) for (const d of DIRS) {
+          const nr = f.r + VEC[d][0], nc = f.c + VEC[d][1];
+          if (!inb(nr, nc) || occ.has(nr * 10 + nc) || seen.has(nr * 10 + nc)) continue;
+          seen.add(nr * 10 + nc); Ys.push({ r: nr, c: nc, w: 0.6 }); nx.push({ r: nr, c: nc });
+        }
+        fr = nx;
+      }
+      const best = { N: new Float32Array(100), E: new Float32Array(100), S: new Float32Array(100), W: new Float32Array(100) };
+      const tdW = e.hasTurret ? 1 : 0.7;
+      for (const Y of Ys) {
+        for (const d of DIRS) {
+          for (let s = 1; s <= e.rng; s++) {
+            const rr = Y.r + VEC[d][0] * s, cc = Y.c + VEC[d][1] * s;
+            if (!inb(rr, cc)) break;
+            const k = rr * 10 + cc, x = occ.get(k);
+            // 목표 병과 장갑은 호출 시점에 모르므로 '평균 장갑'(중형전차)으로 근사: 정면 8 / 측면 7 / 후면 5
+            for (const hd of DIRS) {
+              const dr = Math.sign(rr - Y.r), dc = Math.sign(cc - Y.c), f = VEC[hd], dot = dr * f[0] + dc * f[1];
+              const armor = dot === -1 ? 8 : dot === 1 ? 5 : 7;
+              const v = shotStats(e.pen, armor, 99, false).exp * Y.w * tdW;
+              if (v > best[hd][k]) best[hd][k] = v;
+            }
+            if (x) break;   // 사선은 처음 만나는 기물에서 막힘 (그 기물 칸은 표적으로 포함)
+          }
+        }
+      }
+      for (const hd of DIRS) for (let i = 0; i < 100; i++) T[hd][i] += best[hd][i];
+    }
+    return T;
+  }
+
+  /* ---------- 평가 컨텍스트 ---------- */
+  const PARAM = {
+    easy:   { safetyW: 0,   offNow: 1, offLater: 0.2, progW: 1,   thr: 0,    maxMoves: 3, perUnit: 1 },
+    normal: { safetyW: 1.0, offNow: 1, offLater: 0.4, progW: 1.4, thr: 0.1,  maxMoves: 7, perUnit: 2 },
+    hard:   { safetyW: 0.3, offNow: 1, offLater: 0.8, progW: 3.5, thr: 0.15, maxMoves: 9, perUnit: 2 }   // 시뮬레이션 튜닝값(어려움 vs 보통 약 65%)
+  };
+  function makeCtx(b, seat, level, mem) {
+    const me = b.units.filter(u => u.owner === seat), foes = b.units.filter(u => u.owner !== seat);
+    const occ = occOf(b);
+    const ctx = { b, seat, level, mem, me, foes, occ, P: PARAM[level],
+      foeCmd: foes.find(u => u.isCommander) || foes[0], myCmd: me.find(u => u.isCommander) };
+    ctx.threat = level === 'easy' ? null : buildThreat(b, seat, occ);
+    // 공세 압력: 턴이 지날수록, 그리고 판정(지휘전차 HP → 잔존 대수)에서 앞서 있지 않을수록 위험을 더 감수하고 전진한다
+    const myHp = ctx.myCmd ? ctx.myCmd.hp : 0, foeHp = ctx.foeCmd ? ctx.foeCmd.hp : 0;
+    const ahead = myHp > foeHp || (myHp === foeHp && me.length > foes.length);
+    const behind = myHp < foeHp || (myHp === foeHp && me.length < foes.length);
+    const tp = Math.min(1, b.turn / 14);
+    ctx.urgency = ahead ? tp * 0.25 : behind ? 0.35 + tp * 0.65 : 0.2 + tp * 0.8;
+    return ctx;
+  }
+  function nearestFoeDist(ctx, r, c) { let d = 99; for (const f of ctx.foes) d = Math.min(d, man(f, r, c)); return d; }
+
+  /* 전차 u가 (r,c)에서 dir을 보고 서 있을 때의 점수 (높을수록 좋음). off: 지금 쏠 수 있는 최고 사격 가치 */
+  function evalState(ctx, u, r, c, dir, occNoU, canAtk) {
+    const P = ctx.P;
+    let s = 0, off = 0;
+    if (ctx.threat) {
+      const th = ctx.threat[dir][r * 10 + c] * (u.type === '구축전차' ? 4 / 6 : 1);
+      const val = VALUE[u.type] * (u.isCommander ? 2.2 : 1);
+      s -= (Math.min(th, u.hp) / u.maxHp) * val * P.safetyW * (1 - 0.75 * ctx.urgency);
+    }
+    const tg = visibleTargets(occNoU, u, r, c, dir);
+    if (tg.length) {
+      let best = 0, sum = 0;
+      for (const t of tg) { const v = attackValue(ctx.level, u, t, r, c); sum += v; if (v > best) best = v; }
+      off = best;
+      s += best * (canAtk ? P.offNow : P.offLater) + 0.12 * (sum - best);
+    }
+    if (u.isCommander) {
+      const rad = u.nation === '미국' ? 2 : 3;
+      let near = 0; for (const a of ctx.me) if (a.id !== u.id && cheb(a, r, c) <= rad) near++;
+      s += 0.25 * Math.min(4, near);
+      if (ctx.level === 'hard') s -= Math.max(0, 3 - nearestFoeDist(ctx, r, c)) * 0.6;   // 지휘전차는 적 근처를 피한다
+    } else if (ctx.foeCmd) {
+      s -= man(ctx.foeCmd, r, c) * ADV_W[u.type] * P.progW * (1 + 1.5 * ctx.urgency);
+    }
+    return { s, off };
+  }
+
+  /* ---------- 즉시 사격 후보 ---------- */
+  function attackOptions(ctx) {
+    const out = [];
+    for (const u of ctx.me) {
+      if (!E.canAttack(ctx.b, u)) continue;
+      for (const t of E.rawTargets(ctx.b, u)) out.push({ u, t, score: attackValue(ctx.level, u, t, u.r, u.c) });
+    }
+    return out;
+  }
+
+  /* ---------- 이동·선회 후보 ---------- */
+  function bestMove(ctx) {
+    const { b, mem, P } = ctx;
+    if (mem.moveCount >= P.maxMoves) return null;
+    let best = null;
+    for (const u of ctx.me) {
+      if (mem.noMove[u.id] || (mem.perUnit[u.id] || 0) >= P.perUnit) continue;
+      if (ctx.level === 'normal' && u.isCommander && !ctx.threat) continue;
+      const occNoU = new Map(ctx.occ); occNoU.delete(u.r * 10 + u.c);
+      const canAtk = E.canAttack(b, u);
+      const base = evalState(ctx, u, u.r, u.c, u.hullDir, occNoU, canAtk).s;
+      if (E.canMove(b, u)) {
+        const cost = E.moveCost(u);
+        for (const st of reachStates(ctx.occ, u, u.mov)) {
+          const ev = evalState(ctx, u, st.r, st.c, st.dir, occNoU, canAtk);
+          let delta = ev.s - base - cost * 0.015;
+          if (u.nation === '소련' && !E.pathHasHomewardStep(u, st.path)) delta -= u.sovFailed ? 1.6 : 0.4;   // 소련 이동 주사위 위험
+          if (u.isCommander && ctx.level === 'normal') delta -= 0.3;
+          if (!best || delta > best.delta) best = { kind: 'move', u, st, delta, off: canAtk ? ev.off : 0 };
+        }
+      }
+      if (E.canRotate(b, u) && (!u.hasTurret || ctx.level === 'hard')) {
+        for (const d of DIRS) {
+          if (d === u.hullDir) continue;
+          const ev = evalState(ctx, u, u.r, u.c, d, occNoU, canAtk);
+          const delta = ev.s - base - 0.1;
+          if (!best || delta > best.delta) best = { kind: 'rotate', u, dir: d, delta, off: canAtk ? ev.off : 0 };
+        }
+      }
+    }
+    return best;
+  }
+
+  /* ---------- 메시지 만들기 ---------- */
+  const A = (msg, actor, target, kind) => ({ msg, ui: { actor: actor || null, target: target || null, kind: kind || 'act' } });
+  function moveMsg(m) {
+    return m.kind === 'move'
+      ? A({ t: 'UNIT_MOVE', unitId: m.u.id, path: m.st.path }, m.u.id)
+      : A({ t: 'UNIT_ROTATE', unitId: m.u.id, dir: m.dir }, m.u.id);
+  }
+
+  /* ---------- 지휘관 능력 ---------- */
+  function chooseAbility(ctx) {
+    const { b, level, seat } = ctx;
+    const cmd = ctx.myCmd;
+    if (!cmd) return A({ t: 'ABILITY_SKIP' });
+    if (b.abilityPhase === 'GER_BUFF') {
+      const cands = ctx.me.filter(u => u.id !== cmd.id && cheb(cmd, u.r, u.c) <= 3);
+      if (!cands.length) return A({ t: 'ABILITY_SKIP' });
+      let t;
+      if (level === 'easy') t = pick(cands);
+      else {
+        let bestS = -1e9;
+        for (const u of cands) {
+          const tg = E.rawTargets(b, u);
+          let s = 0;
+          for (const x of tg) s = Math.max(s, attackValue(level, u, x, u.r, u.c));
+          s = s * (level === 'hard' ? 1.5 : 1) + (u.type === '경전차' ? 1.2 : 0) + (u.type === '중형전차' ? 0.4 : 0);
+          if (!tg.length && ctx.foeCmd) s -= man(ctx.foeCmd, u.r, u.c) * 0.05;
+          s += Math.random() * 0.2;
+          if (s > bestS) { bestS = s; t = u; }
+        }
+      }
+      return A({ t: 'ABILITY_USE', targetId: t.id }, cmd.id, t.id);
+    }
+    if (b.abilityPhase === 'USA_HEAL') {
+      const cands = ctx.me.filter(u => cheb(cmd, u.r, u.c) <= 2 && u.hp < u.maxHp);
+      if (!cands.length) return A({ t: 'ABILITY_SKIP' });
+      let t;
+      if (level === 'easy') t = pick(cands);
+      else t = cands.slice().sort((x, y) => ((y.maxHp - y.hp) * VALUE[y.type] * (y.isCommander ? 2.2 : 1)) - ((x.maxHp - x.hp) * VALUE[x.type] * (x.isCommander ? 2.2 : 1)))[0];
+      return A({ t: 'ABILITY_USE', targetId: t.id }, cmd.id, t.id);
+    }
+    return A({ t: 'ABILITY_SKIP' });
+  }
+
+  /* ---------- 대기 중인 판정·선택 ---------- */
+  function handlePending(ctx) {
+    const { b, level, mem } = ctx;
+    const p = b.pending;
+    switch (p.kind) {
+      case 'HEAL_ROLL': case 'SOV_ROLL': case 'TD_DODGE_ROLL': case 'PEN_ROLL':
+        return A({ t: 'DICE_ROLL_REQ' }, null, null, 'dice');
+      case 'SOV_CHOICE': {
+        const u = b.units.find(x => x.id === p.unitId);
+        let pay = false;
+        if (u && u.hp > 1) {
+          if (level === 'easy') pay = Math.random() < 0.4;
+          else if (level === 'normal') pay = u.hp >= 3 && !u.isCommander;
+          else pay = u.hp >= 3 && !(u.isCommander && u.hp <= 5) && (mem.lastDelta || 0) > 0.9;
+        }
+        if (!pay && u) mem.noMove[u.id] = true;   // 포기한 전차는 이번 턴 다시 이동 시도하지 않는다(무한 반복 방지)
+        return A({ t: 'MOVE_CHOICE', pay }, u && u.id, null, 'choice');
+      }
+      case 'SHOT_CHOICE': {
+        const chain = (p.opt === 'chain' || p.opt === 'extend') && !(p.opt === 'extend' && level === 'easy');
+        return A({ t: 'SHOT_CHOICE', action: chain ? 'chain' : 'end' }, p.attackerId, p.targetId, 'choice');
+      }
+      case 'EVASION': {
+        const u = b.units.find(x => x.id === p.unitId);
+        if (!u || level !== 'hard') return A({ t: 'EVASION_SKIP' }, null, null, 'choice');
+        const occNoU = new Map(ctx.occ); occNoU.delete(u.r * 10 + u.c);
+        const base = evalState(ctx, u, u.r, u.c, u.hullDir, occNoU, false).s;
+        let best = null;
+        for (const st of reachStates(ctx.occ, u, 2)) {
+          const ev = evalState(ctx, u, st.r, st.c, st.dir, occNoU, false);
+          if (!best || ev.s > best.s) best = { st, s: ev.s };
+        }
+        if (best && best.s - base > 0.3) return A({ t: 'EVASION_MOVE', path: best.st.path }, u.id, null, 'act');
+        return A({ t: 'EVASION_SKIP' }, null, null, 'choice');
+      }
+      case 'EVASION_ROTATE': {
+        const u = b.units.find(x => x.id === p.unitId);
+        if (!u || level !== 'hard') return A({ t: 'EVASION_ROTATE_SKIP' }, null, null, 'choice');
+        const occNoU = new Map(ctx.occ); occNoU.delete(u.r * 10 + u.c);
+        const base = evalState(ctx, u, u.r, u.c, u.hullDir, occNoU, false).s;
+        let best = null;
+        for (const d of DIRS) { if (d === u.hullDir) continue; const s = evalState(ctx, u, u.r, u.c, d, occNoU, false).s; if (!best || s > best.s) best = { d, s }; }
+        if (best && best.s - base > 0.25) return A({ t: 'UNIT_ROTATE', unitId: u.id, dir: best.d }, u.id, null, 'act');
+        return A({ t: 'EVASION_ROTATE_SKIP' }, null, null, 'choice');
+      }
+    }
+    return A({ t: 'END_TURN' });
+  }
+
+  /* ---------- 일반 행동 ---------- */
+  function decideEasy(ctx) {
+    const { mem } = ctx;
+    const atk = attackOptions(ctx);
+    if (atk.length && Math.random() < 0.75) { const o = pick(atk); return A({ t: 'ATTACK', attackerId: o.u.id, targetId: o.t.id }, o.u.id, o.t.id); }
+    if (mem.moveCount < ctx.P.maxMoves && Math.random() < 0.6) {
+      const movers = ctx.me.filter(u => !mem.noMove[u.id] && !(mem.perUnit[u.id] >= 1) && E.canMove(ctx.b, u) && (!u.isCommander || Math.random() < 0.25));
+      if (movers.length) {
+        const u = pick(movers);
+        const occNoU = new Map(ctx.occ); occNoU.delete(u.r * 10 + u.c);
+        const sts = reachStates(ctx.occ, u, u.mov);
+        if (sts.length) {
+          const cur = nearestFoeDist(ctx, u.r, u.c);
+          const closer = sts.filter(s => nearestFoeDist(ctx, s.r, s.c) < cur);
+          const st = (closer.length && Math.random() < 0.6) ? pick(closer) : pick(sts);
+          return A({ t: 'UNIT_MOVE', unitId: u.id, path: st.path }, u.id);
+        }
+      }
+    }
+    return A({ t: 'END_TURN' });
+  }
+
+  function decideSmart(ctx) {
+    const { mem, P } = ctx;
+    const atk = attackOptions(ctx);
+    atk.sort((x, y) => y.score - x.score);
+    const a0 = atk.length ? atk[0] : null;
+    const mv = bestMove(ctx);
+    if (a0) {
+      // 먼저 자리를 옮겨 쏘는 편이 확실히 더 좋은 경우 (어려움만)
+      if (ctx.level === 'hard' && mv && mv.delta > 0.8 && mv.off >= a0.score + 1.0) { mem.lastDelta = mv.delta; return moveMsg(mv); }
+      return A({ t: 'ATTACK', attackerId: a0.u.id, targetId: a0.t.id }, a0.u.id, a0.t.id);
+    }
+    if (mv && mv.delta > P.thr) { mem.lastDelta = mv.delta; return moveMsg(mv); }
+    return A({ t: 'END_TURN' });
+  }
+
+  /* ---------- 진입점 ---------- */
+  function decide(b, seat, level, mem) {
+    if (!b || b.gameOver) return null;
+    if (b.currentPlayer !== seat) return null;
+    if (b.pending && b.pending.seat !== seat) return null;
+    if (!PARAM[level]) level = 'normal';
+    const key = b.turn + ':' + seat + ':' + b.playerTurnCount[seat];
+    if (mem.key !== key) { mem.key = key; mem.moveCount = 0; mem.perUnit = {}; mem.noMove = {}; mem.total = 0; mem.fails = 0; mem.lastDelta = 0; }
+    if (mem.fails >= 3 || mem.total >= 45) return b.pending ? safeDefault(b, seat) : A({ t: 'END_TURN' });
+    const ctx = makeCtx(b, seat, level, mem);
+    let out;
+    if (b.pending) out = handlePending(ctx);
+    else if (b.abilityPhase) out = chooseAbility(ctx);
+    else out = level === 'easy' ? decideEasy(ctx) : decideSmart(ctx);
+    // 기록
+    const m = out.msg;
+    mem.total++;
+    if (m.t === 'UNIT_MOVE' || m.t === 'UNIT_ROTATE') { mem.moveCount++; mem.perUnit[m.unitId] = (mem.perUnit[m.unitId] || 0) + 1; }
+    return out;
+  }
+
+  /* 판정 대기 중 엔진이 거절했을 때 쓰는 가장 안전한 기본 응답 */
+  function safeDefault(b, seat) {
+    const p = b.pending;
+    if (!p) return A({ t: 'END_TURN' });
+    switch (p.kind) {
+      case 'SOV_CHOICE': return A({ t: 'MOVE_CHOICE', pay: false }, null, null, 'choice');
+      case 'SHOT_CHOICE': return A({ t: 'SHOT_CHOICE', action: 'end' }, null, null, 'choice');
+      case 'EVASION': return A({ t: 'EVASION_SKIP' }, null, null, 'choice');
+      case 'EVASION_ROTATE': return A({ t: 'EVASION_ROTATE_SKIP' }, null, null, 'choice');
+      default: return A({ t: 'DICE_ROLL_REQ' }, null, null, 'dice');
+    }
+  }
+
+  return { decide, safeDefault, buildThreat, PARAM };
+})(LocalEngine);
+/* ===== ARMOR_AI_END ===== */
+
+/* ============================================================================
+   [v31] AI 대전 — 로컬 방 컨트롤러
+   온라인 대전 화면·연출·판정 모달을 그대로 쓰되, 서버 대신 이 페이지 안의 LocalEngine(서버와 같은 규칙 엔진)이 규칙·주사위를 판정하고
+   2P 좌석은 ArmorAI가 조종한다. 사람(1P)의 행동은 onlineSend() → localAiSend()로, 결과는 서버와 같은 형식의 메시지(MATCH_START/EVENTS/GAME_OVER)로
+   onlineHandle()에 전달된다. AI는 사람처럼 화면 연출이 끝나길 기다렸다가 0.6~1.3초 간격으로 한 동작씩 수행한다.
+   ============================================================================ */
+const AI_LEVEL_LABEL = { easy: '쉬움', normal: '보통', hard: '어려움' };
+let AI_TIME_SCALE = 1;   // 자동 테스트에서만 줄인다 (실제 플레이는 1)
+const localAi = { active: false, over: false, b: null, units: null, formations: null, seq: 0, level: 'normal', mem: {}, timer: null, applyTimer: null, hlTimer: null };
+const LOCAL_AI_ACTIONS = new Set(['UNIT_MOVE', 'UNIT_ROTATE', 'END_TURN', 'ABILITY_USE', 'ABILITY_SKIP', 'DICE_ROLL_REQ', 'MOVE_CHOICE',
+  'ATTACK', 'SHOT_CHOICE', 'EVASION_MOVE', 'EVASION_SKIP', 'EVASION_ROTATE_SKIP']);
+function aiRng(n) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
+const localAiClone = (o) => JSON.parse(JSON.stringify(o));
+function localAiDeliver(m, sync) {   // 서버가 보내는 것처럼 클라이언트 핸들러로 전달 (상태는 복사본)
+  const c = localAiClone(m);
+  if (sync) onlineHandle(c); else setTimeout(() => onlineHandle(c), 0);
+}
+
+/* 편성 화면의 [출격] (AI 대전): 1P·2P 편성을 검사하고 로컬 방을 만들어 전투를 시작한다 */
+function startAiBattle() {
+  commitCurrentDeck();
+  const forms = {};
+  for (const p of [1, 2]) {
+    const d = playerState.decks[p];
+    if (d.deployedUnits.length === 0) { switchEditingPlayer(p); showInfoModal('⚠️ 안내', `${p}P${p === 2 ? '(AI)' : ''}의 출전 전차를 1대 이상 배치해 주세요.`); return; }
+    const cmdIdx = d.deployedUnits.findIndex(u => u.uid === d.commanderUid);
+    if (cmdIdx < 0) { switchEditingPlayer(p); showInfoModal('지휘전차 미지정', `${p}P${p === 2 ? '(AI)' : ''}의 지휘 전차를 지정해주세요`); return; }
+    const v = LocalEngine.validateFormation({ nation: d.nation, commanderIndex: cmdIdx, units: d.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c })) }, p);
+    if (!v.ok) { switchEditingPlayer(p); showInfoModal('⚠️ 편성 오류', `${p}P 편성을 확인해 주세요. (${v.reason})`); return; }
+    forms[p] = v.formation;
+  }
+  onlineCleanup();                       // 이전 온라인/AI 상태 정리 (online.local=false, leaving=true)
+  online.leaving = false; online.local = true; online.seat = 1; online.inBattle = false;
+  localAi.formations = forms;
+  localAi.level = playerState.aiLevel;
+  localAi.seq = 0;
+  localAiStartMatch(false, true);
+}
+
+function localAiStartMatch(rematch, sync) {
+  const L = localAi;
+  clearTimeout(L.timer); clearTimeout(L.applyTimer);
+  L.units = LocalEngine.createUnits(L.formations);
+  L.b = LocalEngine.createBattle(L.units);
+  const events = LocalEngine.beginBattle(L.b);
+  events.forEach(e => { if (e.k === 'log') e.text = e.text.replace('온라인 대전', `AI 대전 · ${AI_LEVEL_LABEL[L.level]}`); });
+  L.seq = rematch ? L.seq + 1 : 1;
+  L.mem = {}; L.active = true; L.over = false;
+  battle.aiHL = null;
+  localAiDeliver({ t: 'MATCH_START', units: L.units, firstPlayer: 1, rulesVersion: LocalEngine.RULES_VERSION, state: L.b, events, seq: L.seq, rematch: !!rematch }, sync);
+}
+
+function localAiStop() {
+  const L = localAi;
+  L.active = false;
+  clearTimeout(L.timer); clearTimeout(L.applyTimer); clearTimeout(L.hlTimer);
+  L.timer = L.applyTimer = L.hlTimer = null;
+  battle.aiHL = null;
+}
+
+/* 사람(1P)이 보낸 메시지 처리 (서버의 Room.onAction과 같은 역할) */
+function localAiSend(m) {
+  const L = localAi;
+  if (!L.active || !L.b || !m) return;
+  if (m.t === 'FORFEIT' || m.t === 'LEAVE') { localAiStop(); return; }
+  if (m.t === 'REMATCH_REQUEST') {
+    if (L.over) setTimeout(() => localAiStartMatch(true, false), 0);   // AI는 항상 재경기를 받아들인다
+    else localAiDeliver({ t: 'ERROR', code: 'INVALID_PHASE' });
+    return;
+  }
+  if (!LOCAL_AI_ACTIONS.has(m.t)) return;
+  if (L.over) return;
+  const res = LocalEngine.applyAction(L.b, 1, m, aiRng);
+  if (!res.ok) { localAiDeliver({ t: 'ERROR', code: res.code, message: res.message }); return; }
+  localAiAfter(res);
+}
+
+function localAiAfter(res) {   // 행동이 반영된 뒤: 양쪽(=화면)에 결과를 보내고, AI 차례면 다음 동작을 예약
+  const L = localAi;
+  L.seq++;
+  localAiDeliver({ t: 'EVENTS', seq: L.seq, events: res.events, state: L.b });
+  if (L.b.gameOver) {
+    L.over = true;
+    localAiDeliver({ t: 'GAME_OVER', result: L.b.result, state: L.b });
+    return;
+  }
+  localAiSchedule(400);
+}
+
+function localAiSchedule(ms) {
+  const L = localAi;
+  clearTimeout(L.timer);
+  L.timer = setTimeout(localAiTick, ms * AI_TIME_SCALE);
+}
+
+/* 화면 연출(이동·주사위·파괴 안내 등)이 모두 끝나 AI가 움직여도 되는 상태인가 */
+function localAiUiIdle() {
+  const open = (id) => { const e = document.getElementById(id); return !!e && e.style.display === 'flex'; };
+  // (차체 선회창은 사람 자신의 조작용이라 기다리지 않는다. 기권 확인창만 사람이 고민 중일 수 있어 기다린다)
+  return !onlineBusy && onlineJobs.length === 0 && !battle.animating && !uiBusy && uiQueue.length === 0 && !open('abortConfirmModal');
+}
+
+function localAiSetHighlight(ui) {
+  battle.aiHL = ui && (ui.actor || ui.target) ? { actor: ui.actor, target: ui.target } : null;
+  renderBoard();
+}
+function localAiClearHighlightSoon() {
+  const L = localAi;
+  clearTimeout(L.hlTimer);
+  L.hlTimer = setTimeout(() => {   // 이동 연출 중 보드를 다시 그리지 않도록 클래스만 뗀다
+    battle.aiHL = null;
+    document.querySelectorAll('.unit.ai-actor, .unit.ai-target').forEach(el => el.classList.remove('ai-actor', 'ai-target'));
+  }, 900 * AI_TIME_SCALE);
+}
+
+function localAiTick() {
+  const L = localAi;
+  L.timer = null;
+  if (!L.active || L.over || !L.b || L.b.gameOver) return;
+  const b = L.b;
+  if (b.currentPlayer !== 2 || (b.pending && b.pending.seat !== 2)) return;   // 사람 차례
+  if (L.applyTimer) return;                                                   // 이미 동작 예약 중
+  if (!localAiUiIdle()) { localAiSchedule(150); return; }
+  let d = ArmorAI.decide(b, 2, L.level, L.mem);
+  if (!d) return;
+  const ui = d.ui || {}, msg = d.msg;
+  if (ui.kind === 'act' || msg.t === 'SHOT_CHOICE') localAiSetHighlight(ui);   // 어떤 기물이 움직이고 쏘는지 강조
+  const pre = ui.kind === 'dice' ? 750 : ui.kind === 'choice' ? 1300 : 650;   // 사람이 보고 따라올 수 있는 간격
+  const seq0 = L.seq;
+  L.applyTimer = setTimeout(() => {
+    L.applyTimer = null;
+    if (!L.active || L.over || L.b !== b || L.seq !== seq0 || b.gameOver) return;
+    const res = LocalEngine.applyAction(b, 2, msg, aiRng);
+    if (!res.ok) {   // 안전장치: 엔진이 거절하면 기록하고 다시 판단 (연속 실패 시 decide가 턴 종료/기본 응답으로 전환)
+      console.warn('AI 행동 거절:', msg, res);
+      L.mem.fails = (L.mem.fails || 0) + 1;
+      battle.aiHL = null;
+      localAiSchedule(200);
+      return;
+    }
+    L.mem.fails = 0;
+    localAiAfter(res);
+    localAiClearHighlightSoon();
+  }, pre * AI_TIME_SCALE);
+}
+
 function onlineBackToDeck() { showScreen('screen-deck'); }
 
 /* 편성 화면의 배치를 내 좌석에 맞게 변환: 다른 쪽 편성이면 180° 회전(내 진영에서 본 모양 그대로) */
@@ -2877,6 +4073,8 @@ function onlineFail(message) {
 }
 
 function onlineCleanup() {
+  localAiStop();   // [v31]
+  online.local = false;
   clearTimeout(online.reconnectTimer);
   online.inBattle = false;   // 연습 모드 등 다른 화면에서 온라인 가로채기가 남지 않도록
   closeOnlineDice();
@@ -3054,6 +4252,7 @@ function onlineApplyRoom() {
    서버는 EVENTS{ events, state }를 보낸다: events로 연출(이동/선회/주사위/로그)을 재생한 뒤 state(전체 상태)로 화면을 맞춘다.
    ============================================================================ */
 function onlineSend(obj) {
+  if (online.local) { localAiSend(obj); return; }   // [v31] AI 대전: 서버 대신 로컬 방이 처리
   if (online.ws && online.ws.readyState === 1) online.ws.send(JSON.stringify(obj));
   else showInfoModal('⚠️ 안내', '서버와 연결 중입니다. 잠시 후 다시 시도해 주세요.');
 }
@@ -3162,7 +4361,7 @@ function onlineApplyButtonState() {
   if (!online.inBattle) return;
   const mine = battle.currentPlayer === online.seat;
   const ind = document.getElementById('turnIndicator');
-  ind.textContent = `${battle.currentPlayer}P 턴 (${mine ? '내 턴' : '상대 턴'})`;
+  ind.textContent = online.local ? `${battle.currentPlayer}P 턴 (${mine ? '내 턴' : '🤖 AI 생각 중…'})` : `${battle.currentPlayer}P 턴 (${mine ? '내 턴' : '상대 턴'})`;   // [v31]
   if (!mine) {
     ['btnEndTurn', 'btnSkipAbility', 'btnAttackMode', 'btnHullRotate'].forEach(id => {
       const b = document.getElementById(id); if (b) b.disabled = true;
@@ -4376,7 +5575,8 @@ function renderBoard() {
         const uDiv = document.createElement('div');
         const cmdCls = unit.isCommander ? 'commander' : '';
         const buffCls = (battle.buffedUnitId === unit.id) ? 'buffed' : '';
-        uDiv.className = `unit p${unit.owner} hull-${viewDir(unit.hullDir)} ${cmdCls} ${buffCls}`;
+        const aiCls = battle.aiHL ? (battle.aiHL.actor === unit.id ? 'ai-actor' : battle.aiHL.target === unit.id ? 'ai-target' : '') : '';   // [v31] AI가 지금 움직이는/쏘는 기물 강조
+        uDiv.className = `unit p${unit.owner} hull-${viewDir(unit.hullDir)} ${cmdCls} ${buffCls} ${aiCls}`;
         uDiv.innerHTML = `
           ${battle.buffedUnitId === unit.id ? '<span class="buff-badge">⚡</span>' : ''}
           <span class="mark-rot" style="transform: rotate(${HULL_ANGLE[viewDir(unit.hullDir)] - 180}deg);">${getClassMarkSvg(unit.type, 22)}</span>
@@ -5276,7 +6476,7 @@ function updateHud() {
 
   const mineSeat = online.inBattle ? online.seat : 0;   // [v28] 온라인: 내 지휘전차 표시에 (나)
   document.querySelector('.player-stat.p1 .player-badge').textContent = `1P 지휘전차${mineSeat === 1 ? ' (나)' : ''}`;
-  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P 지휘전차${mineSeat === 2 ? ' (나)' : ''}`;
+  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P${online.inBattle && online.local ? ' (AI)' : ''} 지휘전차${mineSeat === 2 ? ' (나)' : ''}`;
 
   document.getElementById('turnCounter').textContent = `TURN ${battle.turn} / ${battle.maxTurns}`;
   const ind = document.getElementById('turnIndicator');
@@ -5818,6 +7018,7 @@ function loadSavedDecks() {
   loadDeckIntoEditor(playerState.decks[playerState.editingPlayer]);
 }
 loadSavedDecks();
+try { const sl = localStorage.getItem('armorChess1946.aiLevel'); if (sl && AI_LEVEL_LABEL[sl]) playerState.aiLevel = sl; } catch (e) { /* 무시 */ }
 updateModeUI();   // [v30]
 
 /* [v22] 모달이 하나라도 열려 있으면 배경(화면·인트로)을 inert 처리하고 body 스크롤을 잠가 터치가 배경에 닿지 않게 한다 */
