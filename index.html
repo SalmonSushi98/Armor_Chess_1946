@@ -1205,6 +1205,15 @@
     color: #fff;
   }
 
+  /* [v30] 모드 선택 탭(2인 연습 / AI 대전 / 온라인 대전) */
+  .mode-tab-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .mode-tab { flex: 1; height: 34px; border-radius: 5px; border: 1.5px solid var(--border-color); background: #1a1d19; color: var(--text-muted); font-size: 0.86rem; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 4px; }
+  .mode-tab.active { background: var(--accent-gold); border-color: var(--accent-gold); color: #161714; }
+  .player-tab.hidden-by-mode { display: none; }   /* 온라인 대전 모드: 2P 탭 숨김 */
+  /* [v30] 현재 선택된 국가로 자동 편성 버튼 (진형 배치 초기화/저장 아래, 2칸 전체 너비) */
+  .auto-deploy-btn { grid-column: 1 / -1; height: 32px; padding: 0 8px; border-radius: 5px; border: 1px solid #4f7fa8; background: #1d2a35; color: #9cc7ea; font-size: 0.76rem; font-weight: 800; cursor: pointer; }
+  .auto-deploy-btn:active { filter: brightness(1.25); }
+
   .save-deploy-btn {
     height: 32px;
     padding: 0 8px;
@@ -1651,7 +1660,7 @@
   body.on-deck main { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* 고정 바에 내용이 가리지 않도록 */
   .deck-top-row { display: flex; gap: 6px; max-width: 1020px; margin: 0 auto; }
   .deck-top-row .ctrl-btn { flex: 1; height: 68px; font-size: 1rem; font-weight: 700; }
-  .deck-top-row .mode-btn { position: relative; flex-direction: column; gap: 5px; padding: 0 16px; transition: transform .08s ease, box-shadow .12s ease, filter .12s ease; box-shadow: 0 2px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35); -webkit-tap-highlight-color: transparent; }
+  .deck-top-row .mode-btn { position: relative; flex-direction: column; gap: 4px; padding: 0 16px; transition: transform .08s ease, box-shadow .12s ease, filter .12s ease; box-shadow: 0 2px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35); -webkit-tap-highlight-color: transparent; }
   .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { content: ""; position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #6b5a2a; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); transition: background .12s ease, box-shadow .12s ease; }
   .deck-top-row .mode-btn::before { left: 6px; }
   .deck-top-row .mode-btn::after { right: 6px; }
@@ -1669,7 +1678,8 @@
      (키프레임에 var()/calc()를 쓰면 일부 모바일 브라우저에서 애니메이션이 멈추므로 고정 숫자만 사용) */
   .mode-btn .mode-glow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 0; border-radius: inherit; }
   .mode-btn .mode-glow rect { fill: none; stroke: rgb(255, 250, 222); stroke-width: 4px; stroke-linecap: butt; animation: modeGlowRun 3.8s linear infinite; }
-  .mode-btn .mode-icon, .mode-btn .mode-label { position: relative; z-index: 1; }
+  .mode-btn .mode-icon, .mode-btn .mode-label, .mode-btn .mode-sub { position: relative; z-index: 1; }
+  .mode-btn .mode-sub { font-size: 0.66rem; font-weight: 800; line-height: 1; opacity: 0.72; letter-spacing: 0.02em; }
   .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { z-index: 2; }   /* 리벳은 불빛 위에 */
   @keyframes modeGlowRun { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
   /* [v30] 화면 전환 막: 눌리는 순간부터 끊김 없이 한 번에 어두워졌다가(.on) 새 화면이 바로 보이며 걷힘(.out) */
@@ -1816,8 +1826,7 @@
   <!-- [v30] 편성 화면 하단 고정 모드 버튼 바 (스크롤해도 고정, 편성 화면에서만 표시) -->
   <div id="deckBottomBar" aria-label="모드 선택">
     <div class="deck-top-row">
-      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'practice')"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:15 85;stroke-opacity:0.029;animation-delay:-0.000s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:14 86;stroke-opacity:0.044;animation-delay:-0.038s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:13 87;stroke-opacity:0.053;animation-delay:-0.076s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:12 88;stroke-opacity:0.062;animation-delay:-0.114s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:11 89;stroke-opacity:0.072;animation-delay:-0.152s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:10 90;stroke-opacity:0.082;animation-delay:-0.190s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:9 91;stroke-opacity:0.094;animation-delay:-0.228s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:8 92;stroke-opacity:0.108;animation-delay:-0.266s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:7 93;stroke-opacity:0.126;animation-delay:-0.304s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:6 94;stroke-opacity:0.149;animation-delay:-0.342s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:5 95;stroke-opacity:0.181;animation-delay:-0.380s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:4 96;stroke-opacity:0.227;animation-delay:-0.418s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:3 97;stroke-opacity:0.301;animation-delay:-0.456s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:2 98;stroke-opacity:0.442;animation-delay:-0.494s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:1 99;stroke-opacity:0.808;animation-delay:-0.532s"/></svg><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">연습 모드</span></button>
-      <button class="ctrl-btn primary mode-btn" onclick="launchMode(this, 'online')"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:15 85;stroke-opacity:0.029;animation-delay:-1.900s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:14 86;stroke-opacity:0.044;animation-delay:-1.938s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:13 87;stroke-opacity:0.053;animation-delay:-1.976s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:12 88;stroke-opacity:0.062;animation-delay:-2.014s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:11 89;stroke-opacity:0.072;animation-delay:-2.052s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:10 90;stroke-opacity:0.082;animation-delay:-2.090s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:9 91;stroke-opacity:0.094;animation-delay:-2.128s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:8 92;stroke-opacity:0.108;animation-delay:-2.166s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:7 93;stroke-opacity:0.126;animation-delay:-2.204s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:6 94;stroke-opacity:0.149;animation-delay:-2.242s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:5 95;stroke-opacity:0.181;animation-delay:-2.280s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:4 96;stroke-opacity:0.227;animation-delay:-2.318s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:3 97;stroke-opacity:0.301;animation-delay:-2.356s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:2 98;stroke-opacity:0.442;animation-delay:-2.394s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:1 99;stroke-opacity:0.808;animation-delay:-2.432s"/></svg><span class="mode-icon"><svg class="tank-ico" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg><svg class="tank-ico flip" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg></span><span class="mode-label">온라인 대전</span></button>
+      <button id="btnLaunch" class="ctrl-btn primary mode-btn" onclick="launchMode(this)"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:15 85;stroke-opacity:0.029;animation-delay:-0.000s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:14 86;stroke-opacity:0.044;animation-delay:-0.038s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:13 87;stroke-opacity:0.053;animation-delay:-0.076s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:12 88;stroke-opacity:0.062;animation-delay:-0.114s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:11 89;stroke-opacity:0.072;animation-delay:-0.152s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:10 90;stroke-opacity:0.082;animation-delay:-0.190s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:9 91;stroke-opacity:0.094;animation-delay:-0.228s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:8 92;stroke-opacity:0.108;animation-delay:-0.266s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:7 93;stroke-opacity:0.126;animation-delay:-0.304s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:6 94;stroke-opacity:0.149;animation-delay:-0.342s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:5 95;stroke-opacity:0.181;animation-delay:-0.380s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:4 96;stroke-opacity:0.227;animation-delay:-0.418s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:3 97;stroke-opacity:0.301;animation-delay:-0.456s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:2 98;stroke-opacity:0.442;animation-delay:-0.494s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:1 99;stroke-opacity:0.808;animation-delay:-0.532s"/></svg><span class="mode-icon" id="launchIcon"></span><span class="mode-label">출격</span><span class="mode-sub" id="launchSub">2인 연습</span></button>
     </div>
   </div>
 
@@ -1825,6 +1834,12 @@
 
   <section id="screen-deck" class="screen">
     <div class="panel">
+      <!-- [v30] 모드 선택: 2인 연습 / AI 대전 / 온라인 대전 (편성 데이터는 모드와 무관하게 공유) -->
+      <div class="mode-tab-row" id="modeTabRow">
+        <button class="mode-tab active" data-mode="practice" onclick="setPlayMode('practice')">2인 연습</button>
+        <button class="mode-tab" data-mode="ai" onclick="setPlayMode('ai')">AI 대전</button>
+        <button class="mode-tab" data-mode="online" onclick="setPlayMode('online')">온라인 대전</button>
+      </div>
       <div class="player-tab-row">
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
@@ -1862,6 +1877,7 @@
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
           <button id="btnClearAllDeploy" class="clear-deploy-btn" onclick="clearAllDeployments()" disabled>진형 배치 초기화</button>
           <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">진형 배치 저장</button>
+          <button id="btnAutoDeploy" class="auto-deploy-btn" onclick="autoDeployCurrentNation()">현재 선택된 국가로 자동 편성</button>
         </div>
       </div>
     </div>
@@ -2067,6 +2083,53 @@ const DIR_ORDER = ['N', 'E', 'S', 'W'];
 const DIR_LABEL = { N: '상', E: '우', S: '하', W: '좌' };
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
+/* ============================================================================
+   [v30] 국가별 자동 편성 프리셋 — 좌표는 1P 기준(r=8 최전방 줄, r=9 후방 줄, c=0~9). 2P는 (9-r, 9-c)로 180° 뒤집어 같은 모양이 된다.
+   설계 원칙: ① 국가별 병과 한도(NATION_ROSTER)를 전부 채움 ② 중전차·중형전차는 최전방 줄(r=8), 구축전차(HP4·장갑 약함·사거리4)는 중전차 바로 뒤 후방 줄(r=9)
+   ③ 경전차(기동3)는 좌우 끝에 두어 측면 기동·정찰 ④ 지휘전차는 후방 줄 중앙(r=9, c=4/5)에 두어 앞줄 뒤에서 보호받으면서 특수능력 범위(독일 3칸 버프·미국 2칸 회복)에 아군이 모두 들어오게 함
+   ============================================================================ */
+const AUTO_DEPLOY_PRESETS = {
+  '독일': {   // 7대: 티거I×2, 판터D×2, 야크트판터×2, 2호전차×1 — 지휘: 후방 중앙 판터D
+    commander: 4,
+    units: [
+      { tankId: 'ger_pz2',      r: 8, c: 2 },
+      { tankId: 'ger_tiger1',   r: 8, c: 3 },
+      { tankId: 'ger_pantherD', r: 8, c: 5 },
+      { tankId: 'ger_tiger1',   r: 8, c: 6 },
+      { tankId: 'ger_pantherD', r: 9, c: 4 },   // 지휘전차
+      { tankId: 'ger_jpanther', r: 9, c: 3 },
+      { tankId: 'ger_jpanther', r: 9, c: 6 }
+    ]
+  },
+  '미국': {   // 7대: M26 퍼싱×1, M4 셔먼×3, M18 헬캣×2, M5 스튜어트×1 — 지휘: 후방 중앙 셔먼(반경 2칸 안에 앞줄·헬캣이 들어옴)
+    commander: 4,
+    units: [
+      { tankId: 'usa_stuart',   r: 8, c: 7 },
+      { tankId: 'usa_sherman',  r: 8, c: 3 },
+      { tankId: 'usa_pershing', r: 8, c: 4 },
+      { tankId: 'usa_sherman',  r: 8, c: 6 },
+      { tankId: 'usa_sherman',  r: 9, c: 5 },   // 지휘전차
+      { tankId: 'usa_hellcat',  r: 9, c: 3 },
+      { tankId: 'usa_hellcat',  r: 9, c: 6 }
+    ]
+  },
+  '소련': {   // 10대: IS-2×3, T-34/85×3, SU-100×2, BT-7×2 — 지휘: 후방 중앙 T-34/85. 소련은 지휘전차 능력이 없어 가장 안전한 후방 중앙에 둠
+    commander: 5,
+    units: [
+      { tankId: 'ussr_bt7',   r: 8, c: 1 },
+      { tankId: 'ussr_t3485', r: 8, c: 2 },
+      { tankId: 'ussr_is2',   r: 8, c: 3 },
+      { tankId: 'ussr_is2',   r: 8, c: 4 },
+      { tankId: 'ussr_is2',   r: 8, c: 5 },
+      { tankId: 'ussr_t3485', r: 9, c: 4 },   // 지휘전차
+      { tankId: 'ussr_t3485', r: 8, c: 6 },
+      { tankId: 'ussr_bt7',   r: 8, c: 8 },
+      { tankId: 'ussr_su100', r: 9, c: 3 },
+      { tankId: 'ussr_su100', r: 9, c: 5 }
+    ]
+  }
+};
+
 const DEFAULT_DEPLOY_SLOTS = [
   { r: 8, c: 4 },
   { r: 8, c: 5 },
@@ -2084,6 +2147,7 @@ const DEFAULT_DEPLOY_SLOTS = [
    [Section 3] 전역 상태 객체 (playerState / battle)
    ============================================================================ */
 let playerState = {
+  mode: 'practice',                        // [v30] 편성 화면 모드: 'practice'(2인 연습) | 'ai'(AI 대전, 준비 중) | 'online'(온라인 대전). 편성 데이터(decks/formations)는 모드와 무관하게 공유
   nation: '독일',                          // [v25] 현재 편성 중인 플레이어가 고른 국가
   editingPlayer: 1,                       // [v23] 현재 편성 중인 플레이어(1P/2P)
   decks: {                                 // [v23] 플레이어별 저장된 편성 (편성 중인 쪽은 아래 deployedUnits/commanderUid가 원본)
@@ -2627,12 +2691,56 @@ function deckReadyFor(kind) {
   if (kind === 'online') return !!ready(playerState.decks[playerState.editingPlayer]);
   return !!ready(playerState.decks[1]) && !!ready(playerState.decks[2]);
 }
+/* ---- [v30] 모드 선택(2인 연습 / AI 대전 / 온라인 대전) ----
+   모드는 화면 표시와 [출격] 동작만 바꾼다. 편성 데이터(playerState.decks / formations: 1P·2P 각각 편대 1~3)는 모드와 무관하게 하나를 공유하므로
+   모드를 바꿔도 편대 세팅은 그대로다. 온라인 대전은 1P 화면만 사용(2P 탭 숨김)하고, 2인 연습·AI 대전은 1P/2P 둘 다 편성한다(AI 대전은 2P 탭이 `2P (AI)`). */
+const PLAY_MODE_LABEL = { practice: '2인 연습', ai: 'AI 대전', online: '온라인 대전' };
+const TANK_ICON_SVG = '<svg class="tank-ico%CLS%" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg>';
+function updateModeUI() {
+  const mode = playerState.mode;
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  const tab2 = document.getElementById('tabP2');
+  tab2.classList.toggle('hidden-by-mode', mode === 'online');          // 온라인: 1P 화면만 남기고 2P 탭 제거
+  tab2.textContent = mode === 'ai' ? '2P (AI)' : '2P';                 // AI 대전: 2P → 2P (AI)
+  const icon = document.getElementById('launchIcon');
+  if (icon) icon.innerHTML = mode === 'online' ? TANK_ICON_SVG.replace('%CLS%', '') + TANK_ICON_SVG.replace('%CLS%', ' flip') : TANK_ICON_SVG.replace('%CLS%', '');
+  const sub = document.getElementById('launchSub');
+  if (sub) sub.textContent = PLAY_MODE_LABEL[mode];
+}
+function setPlayMode(mode) {
+  if (!PLAY_MODE_LABEL[mode] || mode === playerState.mode) return;
+  playerState.mode = mode;
+  if (mode === 'online' && playerState.editingPlayer !== 1) switchEditingPlayer(1);   // 현재 편성을 보관하고 1P 화면으로 (편성 데이터는 그대로)
+  updateModeUI();
+}
+
+/* ---- [v30] 현재 선택된 국가로 자동 편성: 국가별 프리셋(AUTO_DEPLOY_PRESETS)으로 전차 전부 + 지휘전차까지 한 번에 편성 (모드·1P/2P 무관, 현재 편집 중인 편대에 적용) ---- */
+function autoDeployCurrentNation() {
+  const p = playerState.editingPlayer;
+  const preset = AUTO_DEPLOY_PRESETS[playerState.nation];
+  if (!preset) return;
+  const flip = p === 2;   // 2P는 180° 뒤집어 1P와 같은 모양(defaultSlotsFor와 같은 규칙)
+  playerState.deployedUnits = preset.units.map(u => ({
+    uid: 'dep_' + (deployUidCounter++),
+    tankId: u.tankId,
+    r: flip ? 9 - u.r : u.r,
+    c: flip ? 9 - u.c : u.c
+  }));
+  playerState.commanderUid = playerState.deployedUnits[preset.commander].uid;
+  playerState.selectedDeployUid = null;
+  playerState.commanderAssignMode = false;
+  commitCurrentDeck();
+  renderGarage();
+}
+
 function launchMode(btn, kind) {
-  const go = kind === 'online' ? openOnlineFromDeck : applyDeckToBattle;
+  kind = kind || playerState.mode;   // [v30] 출격 버튼 하나: 현재 선택된 모드로 진행
   if (modeLaunchBusy) return;
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!deckReadyFor(kind)) {
-    // [v30] 편성 미완성: 화면 전환은 없지만 누르는 모션(눌림·리벳 빛·진동)은 똑같이 보여준 뒤 안내 모달을 띄운다
+  const showAiNotice = () => showInfoModal('🤖 AI 대전', 'AI 대전은 현재 준비 중입니다.<br><span style="font-size:0.82rem; color:var(--text-muted);">지금은 2인 연습 또는 온라인 대전을 이용해 주세요.</span>');
+  const go = kind === 'online' ? openOnlineFromDeck : kind === 'ai' ? showAiNotice : applyDeckToBattle;
+  if (kind === 'ai' || !deckReadyFor(kind)) {
+    // 화면 전환이 없는 경우(AI 대전 준비 중 안내 / 편성 미완성 안내): 누르는 모션(눌림·리벳 빛·진동)만 보여준 뒤 안내 모달을 띄운다
     if (reduce) { go(); return; }
     modeLaunchBusy = true;
     btn.classList.add('pressing');
@@ -2647,7 +2755,7 @@ function launchMode(btn, kind) {
   btn.classList.add('pressing');
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
   fade.classList.remove('out');
-  fade.classList.add('on');   // [v30] 누르는 즉시 한 번에 어두워짐(멈춤 없음)
+  fade.classList.add('on');   // 누르는 즉시 한 번에 어두워짐(멈춤 없음)
   setTimeout(() => {          // 완전히 덮인 순간 화면을 즉시 교체하고 바로 걷는다
     screenSwapInstant = true;
     try { go(); } finally { screenSwapInstant = false; }
@@ -5710,6 +5818,7 @@ function loadSavedDecks() {
   loadDeckIntoEditor(playerState.decks[playerState.editingPlayer]);
 }
 loadSavedDecks();
+updateModeUI();   // [v30]
 
 /* [v22] 모달이 하나라도 열려 있으면 배경(화면·인트로)을 inert 처리하고 body 스크롤을 잠가 터치가 배경에 닿지 않게 한다 */
 (function setupModalLock() {
