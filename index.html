@@ -1209,6 +1209,8 @@
   .mode-tab-row { display: flex; gap: 6px; margin-bottom: 8px; }
   .mode-tab { flex: 1; height: 34px; border-radius: 5px; border: 1.5px solid var(--border-color); background: #1a1d19; color: var(--text-muted); font-size: 0.86rem; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 4px; }
   .mode-tab.active { background: var(--accent-gold); border-color: var(--accent-gold); color: #161714; }
+  /* [v32] 모드 탭과 1P/2P 탭의 높이를 같은 값(--tab-h)·같은 박스 모델로 맞춘다(1px 어긋남 방지) */
+  .mode-tab, .player-tab { --tab-h: 34px; box-sizing: border-box; height: var(--tab-h); min-height: var(--tab-h); max-height: var(--tab-h); padding: 0 4px; border-width: 1.5px; border-style: solid; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
   .player-tab.hidden-by-mode { display: none; }
   /* [v31] AI 난이도 선택 줄 + AI 행동 강조 */
   .ai-level-row { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; }
@@ -1690,8 +1692,10 @@
   .mode-btn .mode-sub { font-size: 0.66rem; font-weight: 800; line-height: 1; opacity: 0.72; letter-spacing: 0.02em; }
   .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { z-index: 2; }   /* 리벳은 불빛 위에 */
   @keyframes modeGlowRun { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  /* [v32] 편성 화면의 패널·하단 바 바탕색을 살짝 밝혀 화면 배경(검정)과 대비를 키움 (다른 화면의 .panel은 그대로) */
+  #screen-deck .panel, #deckBottomBar { background: #2d332c; border-color: #3f473d; }
   /* [v32] 출격하기 버튼: 금속 황동 그라데이션 + 안쪽 테두리 + 큰 둥근 모서리, 전차 마크 옆에 문구, 아래에 모드·편대 */
-  .deck-top-row .launch-btn { height: 68px; border-radius: 14px; border: 1.5px solid #7a5a1c; color: #1b1408; gap: 3px;
+  .deck-top-row .launch-btn { height: 68px; border-radius: 14px; border: 1.5px solid #7a5a1c; color: #1b1408; gap: 8px;   /* [v32] 출격하기 ↔ 부제 간격 확대(3px→8px) */
     background: linear-gradient(180deg, #e3b44d 0%, #d1a038 46%, #b98a2c 100%);
     box-shadow: 0 3px 0 rgba(0,0,0,.5), inset 0 0 0 2px rgba(250,222,140,.6), inset 0 3px 8px rgba(255,255,255,.28); }
   .deck-top-row .launch-btn::before, .deck-top-row .launch-btn::after { display: none; }   /* 리벳 제거 */
@@ -2000,11 +2004,11 @@
       <div id="statsResult" class="stats-result"></div>
       <div class="stats-columns">
         <div class="stats-col p1">
-          <div class="stats-col-title">1P (나)</div>
+          <div class="stats-col-title">1P</div>
           <div id="statsListP1" class="stats-list"></div>
         </div>
         <div class="stats-col p2">
-          <div class="stats-col-title">2P (상대)</div>
+          <div class="stats-col-title">2P</div>
           <div id="statsListP2" class="stats-list"></div>
         </div>
       </div>
@@ -2347,10 +2351,12 @@ function renderStats() {
   document.getElementById('statsResult').textContent = res ? `${res.title} — ${res.plain}` : '';
 
   // [v28] 온라인: 내 쪽이 왼쪽에 오고 (나)/(상대) 표기를 내 좌석에 맞춘다
+  // [v32] (나)/(상대)는 '온라인 대전' 통계에서만. 2인 연습은 1P/2P, AI 대전은 1P / 2P (AI)
   const seat = battle.onlineSeat || 0;
+  const isOnlineMatch = seat && !battle.vsAi;
   [1, 2].forEach(o => {
     const col = document.querySelector(`.stats-col.p${o}`);
-    col.querySelector('.stats-col-title').textContent = seat ? `${o}P (${o === seat ? '나' : '상대'})` : (o === 1 ? '1P (나)' : '2P (상대)');
+    col.querySelector('.stats-col-title').textContent = isOnlineMatch ? `${o}P (${o === seat ? '나' : '상대'})` : (battle.vsAi && o === 2 ? '2P (AI)' : `${o}P`);
     col.style.order = (seat === 2) ? (o === 2 ? '0' : '1') : '';
   });
 
@@ -4341,6 +4347,7 @@ function onlineStartBattle(m) {
   const rb = document.getElementById('btnRematch');   // [v28] 온라인 재경기: 양쪽이 모두 눌러야 시작
   rb.style.display = ''; rb.disabled = false; rb.textContent = '재경기';
   battle.onlineSeat = online.seat;
+  battle.vsAi = !!online.local;   // [v32] AI 대전 여부 (전투 통계 표기용)
   battle.stats = {}; battle.units = []; battle.gameOver = false; battle.pendingDice = null; battle.animating = false;
   battle.selectedUnitId = null; battle.attackMode = false; battle.result = null; battle.onlinePending = null;
   battle.evasionUnitId = null; battle.evasionRotateUnitId = null;
@@ -5112,6 +5119,7 @@ function applyDeckToBattle() {
 function initBattle() {
   document.getElementById('btnRematch').style.display = '';
   battle.onlineSeat = 0;   // [v28] 연습 모드
+  battle.vsAi = false;      // [v32]
   battle.turn = 1;
   battle.playerTurnCount = { 1: 0, 2: 0 };
   battle.currentPlayer = 1;
@@ -6488,9 +6496,9 @@ function updateHud() {
   document.getElementById('p2CmdName').textContent = cmd2 ? cmd2.name : '격파됨';
   document.getElementById('p2CmdBar').style.width = `${(c2Hp / c2Max) * 100}%`;
 
-  const mineSeat = online.inBattle ? online.seat : 0;   // [v28] 온라인: 내 지휘전차 표시에 (나)
-  document.querySelector('.player-stat.p1 .player-badge').textContent = `1P 지휘전차${mineSeat === 1 ? ' (나)' : ''}`;
-  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P${online.inBattle && online.local ? ' (AI)' : ''} 지휘전차${mineSeat === 2 ? ' (나)' : ''}`;
+  // [v32] 지휘전차 배지에서 (나) 표기 삭제. AI 대전의 2P만 (AI) 표시
+  document.querySelector('.player-stat.p1 .player-badge').textContent = '1P 지휘전차';
+  document.querySelector('.player-stat.p2 .player-badge').textContent = `2P${online.inBattle && online.local ? ' (AI)' : ''} 지휘전차`;
 
   document.getElementById('turnCounter').textContent = `TURN ${battle.turn} / ${battle.maxTurns}`;
   const ind = document.getElementById('turnIndicator');
