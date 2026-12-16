@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>armor_chess_1946-v31</title>
+<title>armor_chess_1946-v32</title>
 <style>
   /* ==========================================================================
      [1] CSS 전역 변수 (테마 색상 및 보드 타일 팔레트)
@@ -1487,7 +1487,7 @@
   /* [v21 추가] 지휘전차 능력 / 국가룰 드롭다운 */
   .acc-box {
     background: #1a1d19;
-    border: 1px dashed var(--accent-gold);
+    border: 1px solid var(--accent-gold);   /* [v32] 점선 → 실선 */
     border-radius: 5px;
     margin-top: 6px;
     overflow: hidden;
@@ -1690,6 +1690,17 @@
   .mode-btn .mode-sub { font-size: 0.66rem; font-weight: 800; line-height: 1; opacity: 0.72; letter-spacing: 0.02em; }
   .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { z-index: 2; }   /* 리벳은 불빛 위에 */
   @keyframes modeGlowRun { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  /* [v32] 출격하기 버튼: 금속 황동 그라데이션 + 안쪽 테두리 + 큰 둥근 모서리, 전차 마크 옆에 문구, 아래에 모드·편대 */
+  .deck-top-row .launch-btn { height: 68px; border-radius: 14px; border: 1.5px solid #7a5a1c; color: #1b1408; gap: 3px;
+    background: linear-gradient(180deg, #e3b44d 0%, #d1a038 46%, #b98a2c 100%);
+    box-shadow: 0 3px 0 rgba(0,0,0,.5), inset 0 0 0 2px rgba(250,222,140,.6), inset 0 3px 8px rgba(255,255,255,.28); }
+  .deck-top-row .launch-btn::before, .deck-top-row .launch-btn::after { display: none; }   /* 리벳 제거 */
+  .deck-top-row .launch-btn:active, .deck-top-row .launch-btn.pressing { filter: brightness(.94);
+    box-shadow: inset 0 0 0 2px rgba(250,222,140,.45), inset 0 3px 7px rgba(0,0,0,.42), 0 0 16px rgba(255,220,110,.6); }
+  .launch-btn .launch-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .launch-btn .mode-icon .tank-ico { width: 38px; height: 24px; }
+  .launch-btn .mode-label { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.02em; line-height: 1.05; }
+  .launch-btn .mode-sub { font-size: 0.8rem; font-weight: 700; opacity: 0.82; letter-spacing: 0.01em; white-space: pre; }   /* pre: 두 칸 띄어쓰기를 그대로 표시 */
   /* [v30] 화면 전환 막: 눌리는 순간부터 끊김 없이 한 번에 어두워졌다가(.on) 새 화면이 바로 보이며 걷힘(.out) */
   #modeFade { position: fixed; inset: 0; z-index: 150; background: var(--bg-dark); opacity: 0; pointer-events: none; transition: opacity .3s cubic-bezier(.4,0,.8,.6); }
   #modeFade.on { opacity: 1; pointer-events: auto; }
@@ -1792,7 +1803,7 @@
     <button class="intro-start-btn" onclick="startGameFromIntro()">게임 시작</button>
     <button class="intro-start-btn" onclick="openTutorialNotice()">듀토리얼</button>
   </div>
-  <div class="intro-version">v3.1</div>
+  <div class="intro-version">v3.2</div>
 </section>
 
 <main>
@@ -1834,7 +1845,7 @@
   <!-- [v30] 편성 화면 하단 고정 모드 버튼 바 (스크롤해도 고정, 편성 화면에서만 표시) -->
   <div id="deckBottomBar" aria-label="모드 선택">
     <div class="deck-top-row">
-      <button id="btnLaunch" class="ctrl-btn primary mode-btn" onclick="launchMode(this)"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:15 85;stroke-opacity:0.029;animation-delay:-0.000s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:14 86;stroke-opacity:0.044;animation-delay:-0.038s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:13 87;stroke-opacity:0.053;animation-delay:-0.076s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:12 88;stroke-opacity:0.062;animation-delay:-0.114s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:11 89;stroke-opacity:0.072;animation-delay:-0.152s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:10 90;stroke-opacity:0.082;animation-delay:-0.190s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:9 91;stroke-opacity:0.094;animation-delay:-0.228s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:8 92;stroke-opacity:0.108;animation-delay:-0.266s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:7 93;stroke-opacity:0.126;animation-delay:-0.304s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:6 94;stroke-opacity:0.149;animation-delay:-0.342s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:5 95;stroke-opacity:0.181;animation-delay:-0.380s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:4 96;stroke-opacity:0.227;animation-delay:-0.418s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:3 97;stroke-opacity:0.301;animation-delay:-0.456s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:2 98;stroke-opacity:0.442;animation-delay:-0.494s"/><rect x="0" y="0" width="100%" height="100%" rx="4" pathLength="100" style="stroke-dasharray:1 99;stroke-opacity:0.808;animation-delay:-0.532s"/></svg><span class="mode-icon" id="launchIcon"></span><span class="mode-label">출격</span><span class="mode-sub" id="launchSub">2인 연습</span></button>
+      <button id="btnLaunch" class="ctrl-btn primary mode-btn launch-btn" onclick="launchMode(this)"><svg class="mode-glow" aria-hidden="true" focusable="false"><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:15 85;stroke-opacity:0.029;animation-delay:-0.000s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:14 86;stroke-opacity:0.044;animation-delay:-0.038s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:13 87;stroke-opacity:0.053;animation-delay:-0.076s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:12 88;stroke-opacity:0.062;animation-delay:-0.114s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:11 89;stroke-opacity:0.072;animation-delay:-0.152s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:10 90;stroke-opacity:0.082;animation-delay:-0.190s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:9 91;stroke-opacity:0.094;animation-delay:-0.228s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:8 92;stroke-opacity:0.108;animation-delay:-0.266s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:7 93;stroke-opacity:0.126;animation-delay:-0.304s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:6 94;stroke-opacity:0.149;animation-delay:-0.342s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:5 95;stroke-opacity:0.181;animation-delay:-0.380s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:4 96;stroke-opacity:0.227;animation-delay:-0.418s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:3 97;stroke-opacity:0.301;animation-delay:-0.456s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:2 98;stroke-opacity:0.442;animation-delay:-0.494s"/><rect x="0" y="0" width="100%" height="100%" rx="14" pathLength="100" style="stroke-dasharray:1 99;stroke-opacity:0.808;animation-delay:-0.532s"/></svg><span class="launch-row"><span class="mode-icon" id="launchIcon"></span><span class="mode-label">출격하기</span></span><span class="mode-sub" id="launchSub">2인 연습  편대1 vs 편대1</span></button>
     </div>
   </div>
 
@@ -1859,9 +1870,6 @@
         <button id="tabP1" class="player-tab active" data-p="1" onclick="switchEditingPlayer(1)">1P</button>
         <button id="tabP2" class="player-tab" data-p="2" onclick="switchEditingPlayer(2)">2P</button>
       </div>
-      <p class="deck-desc">
-        전차 카드를 클릭해 <span id="deployRowsText">맨 아래 두 줄(9~10행)</span>에 배치하고, <strong>지휘전차</strong>를 지정하세요. 지휘전차 국가에 따라 특수능력이 부여됩니다.
-      </p>
       <div id="accRule" class="acc-box">
         <button class="acc-head" onclick="toggleAcc('accRule')"><span>국가룰</span><span class="acc-arrow"></span></button>
         <div id="nationRuleList" class="acc-body"></div>
@@ -2712,6 +2720,12 @@ function deckReadyFor(kind) {
    모드를 바꿔도 편대 세팅은 그대로다. 온라인 대전은 1P 화면만 사용(2P 탭 숨김)하고, 2인 연습·AI 대전은 1P/2P 둘 다 편성한다(AI 대전은 2P 탭이 `2P (AI)`). */
 const PLAY_MODE_LABEL = { practice: '2인 연습', ai: 'AI 대전', online: '온라인 대전' };
 const TANK_ICON_SVG = '<svg class="tank-ico%CLS%" viewBox="0 0 32 20" aria-hidden="true"><rect x="10" y="4" width="12" height="5" rx="1.6" fill="currentColor"/><rect x="21" y="5.4" width="10" height="2" rx="1" fill="currentColor"/><polygon points="4,13 7,8.6 25,8.6 28,13" fill="currentColor"/><rect x="2" y="12.6" width="27" height="6.4" rx="3.2" fill="currentColor"/><circle cx="7" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="12.5" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="18" cy="15.8" r="1.5" fill="#d9a441"/><circle cx="23.5" cy="15.8" r="1.5" fill="#d9a441"/></svg>';
+function launchSubText() {   // [v32] 출격 버튼 아래 문구: 현재 모드(AI는 난이도를 괄호로) + 두 칸 띄우고 1P/2P가 고른 편대. 가운뎃점 없음
+  const mode = playerState.mode, f1 = playerState.formationIdx[1] + 1, f2 = playerState.formationIdx[2] + 1, gap = '  ';
+  if (mode === 'online') return `온라인 대전${gap}편대${f1}`;
+  if (mode === 'ai') return `AI 대전(${AI_LEVEL_LABEL[playerState.aiLevel]})${gap}편대${f1} vs 편대${f2}`;
+  return `2인 연습${gap}편대${f1} vs 편대${f2}`;
+}
 function updateModeUI() {
   const mode = playerState.mode;
   document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
@@ -2719,9 +2733,9 @@ function updateModeUI() {
   tab2.classList.toggle('hidden-by-mode', mode === 'online');          // 온라인: 1P 화면만 남기고 2P 탭 제거
   tab2.textContent = mode === 'ai' ? '2P (AI)' : '2P';                 // AI 대전: 2P → 2P (AI)
   const icon = document.getElementById('launchIcon');
-  if (icon) icon.innerHTML = mode === 'online' ? TANK_ICON_SVG.replace('%CLS%', '') + TANK_ICON_SVG.replace('%CLS%', ' flip') : TANK_ICON_SVG.replace('%CLS%', '');
+  if (icon) icon.innerHTML = TANK_ICON_SVG.replace('%CLS%', '');   // [v32] 모든 모드에서 전차 1대
   const sub = document.getElementById('launchSub');
-  if (sub) sub.textContent = PLAY_MODE_LABEL[mode] + (mode === 'ai' ? ' · ' + AI_LEVEL_LABEL[playerState.aiLevel] : '');
+  if (sub) sub.textContent = launchSubText();
   const lv = document.getElementById('aiLevelRow');
   if (lv) { lv.style.display = mode === 'ai' ? 'flex' : 'none'; lv.querySelectorAll('.ai-level-tab').forEach(t => t.classList.toggle('active', t.dataset.level === playerState.aiLevel)); }
 }
@@ -4754,6 +4768,7 @@ function switchFormation(i) {
   playerState.decks[p] = deck;
   loadDeckIntoEditor(deck);
   renderGarage();
+  updateModeUI();   // [v32] 출격 버튼의 편대 표시 갱신
 }
 
 function updateDeployOwnerUI() {
@@ -4764,7 +4779,6 @@ function updateDeployOwnerUI() {
   document.getElementById('garageOwnerLabel').textContent = p + 'P';
   document.querySelectorAll('.formation-tab').forEach(t =>
     t.classList.toggle('active', Number(t.dataset.f) === playerState.formationIdx[p]));
-  document.getElementById('deployRowsText').textContent = p === 1 ? '맨 아래 두 줄(9~10행)' : '맨 위 두 줄(1~2행)';
   document.getElementById('deployRowsTitle').textContent = p === 1 ? '전장 최하단 2줄: 9~10행' : '전장 최상단 2줄: 1~2행';
 }
 
