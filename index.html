@@ -10,7 +10,7 @@
      ========================================================================== */
   :root {
     --bg-dark: #181a17;        /* 전체 배경 다크 올리브 블랙 */
-    --panel-bg: #232722;       /* 패널 및 카드 배경 */
+    --panel-bg: #2d332c;       /* 패널 및 카드 배경 ([v32] #232722 → #2d332c: 화면 배경과 대비를 키움, 모든 화면 공통) */
     --border-color: #3e453b;   /* 기본 테두리 선 */
     --accent-gold: #c9a24b;    /* 강조 골드 */
     --accent-red: #b5443a;     /* 2P 진영 및 사격 조준 하이라이트 */
@@ -291,7 +291,7 @@
   }
 
   .modal-box {
-    background: var(--panel-bg);
+    background: #232722;   /* [v32] 모달은 예전 색 유지(전역 --panel-bg는 #2d332c로 밝아짐) */
     border: 2px solid var(--accent-gold);
     border-radius: 8px;
     max-width: 440px;
@@ -1219,26 +1219,10 @@
   .ai-level-tab.active { background: #3a4a35; border-color: #8fc27a; color: #d6f0c6; }
   .unit.ai-actor { box-shadow: 0 0 0 2px #ffd54f, 0 0 12px 4px rgba(255, 213, 79, 0.85); animation: aiPulse 0.45s ease-in-out infinite alternate; }
   .unit.ai-target { box-shadow: 0 0 0 2px #ff6b5e, 0 0 12px 4px rgba(255, 107, 94, 0.85); }
-  @keyframes aiPulse { from { filter: brightness(1); } to { filter: brightness(1.55); } }   /* 온라인 대전 모드: 2P 탭 숨김 */
-  /* [v30] 현재 선택된 국가로 자동 편성 버튼 (진형 배치 초기화/저장 아래, 2칸 전체 너비) */
-  .auto-deploy-btn { grid-column: 1 / -1; height: 32px; padding: 0 8px; border-radius: 5px; border: 1px solid #4f7fa8; background: #1d2a35; color: #9cc7ea; font-size: 0.76rem; font-weight: 800; cursor: pointer; }
+  @keyframes aiPulse { from { filter: brightness(1); } to { filter: brightness(1.55); } }
+  /* [v32] 현재 국가로 자동 배치 버튼 (진형 배치 초기화 오른쪽 — 예전 '진형 배치 저장' 자리. 저장은 자동) */
+  .auto-deploy-btn { height: 32px; padding: 0 8px; border-radius: 5px; border: 1px solid #4f7fa8; background: #1d2a35; color: #9cc7ea; font-size: 0.74rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
   .auto-deploy-btn:active { filter: brightness(1.25); }
-
-  .save-deploy-btn {
-    height: 32px;
-    padding: 0 8px;
-    border-radius: 5px;
-    border: 1px solid #5d7d4a;
-    background: #26331f;
-    color: #b8e3a0;
-    font-size: 0.74rem;
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .save-deploy-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
   .cmd-mode-btn {
     height: 32px;
@@ -1692,8 +1676,8 @@
   .mode-btn .mode-sub { font-size: 0.66rem; font-weight: 800; line-height: 1; opacity: 0.72; letter-spacing: 0.02em; }
   .deck-top-row .mode-btn::before, .deck-top-row .mode-btn::after { z-index: 2; }   /* 리벳은 불빛 위에 */
   @keyframes modeGlowRun { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-  /* [v32] 편성 화면의 패널·하단 바 바탕색을 살짝 밝혀 화면 배경(검정)과 대비를 키움 (다른 화면의 .panel은 그대로) */
-  #screen-deck .panel, #deckBottomBar { background: #2d332c; border-color: #3f473d; }
+  /* [v32] 전투 통계 박스는 예전 색 유지 */
+  #screen-stats .panel { background: #232722; }
   /* [v32] 출격하기 버튼: 금속 황동 그라데이션 + 안쪽 테두리 + 큰 둥근 모서리, 전차 마크 옆에 문구, 아래에 모드·편대 */
   .deck-top-row .launch-btn { height: 68px; border-radius: 14px; border: 1.5px solid #7a5a1c; color: #1b1408; gap: 8px;   /* [v32] 출격하기 ↔ 부제 간격 확대(3px→8px) */
     background: linear-gradient(180deg, #e3b44d 0%, #d1a038 46%, #b98a2c 100%);
@@ -1903,8 +1887,7 @@
           <button id="btnCmdAssignMode" class="cmd-mode-btn" onclick="toggleCommanderAssignMode()">지휘전차 지정</button>
           <button id="btnRemoveSelectedDeploy" class="remove-unit-btn" onclick="removeSelectedDeployUnit()" disabled>선택 기물 제외</button>
           <button id="btnClearAllDeploy" class="clear-deploy-btn" onclick="clearAllDeployments()" disabled>진형 배치 초기화</button>
-          <button id="btnSaveDeploy" class="save-deploy-btn" onclick="saveDeployLayout()">진형 배치 저장</button>
-          <button id="btnAutoDeploy" class="auto-deploy-btn" onclick="autoDeployCurrentNation()">현재 선택된 국가로 자동 편성</button>
+          <button id="btnAutoDeploy" class="auto-deploy-btn" onclick="autoDeployCurrentNation()">현재 국가로 자동 배치</button>
         </div>
       </div>
     </div>
@@ -4792,24 +4775,14 @@ function updateDeployOwnerUI() {
 /* [v27] 편대 저장: 플레이어당 편대 3개를 하나의 키(배열)에 저장. 현재 선택한 편대만 갱신하고 나머지 슬롯은 기존 저장분을 유지한다 */
 function formationStorageKey(p) { return `armorChess1946.formations.p${p}`; }
 
-function saveDeployLayout() {
+/* [v32] 자동 저장: 편성을 바꿀 때마다(renderGarage 끝) 현재 편집 중인 편대의 '지금 남아 있는 배치'를 저장한다. 수동 '진형 배치 저장' 버튼은 폐지.
+   - 배치가 하나도 없으면 그 편대의 저장 데이터를 삭제한다(= 진형 배치 초기화 시 저장분도 함께 사라짐).
+   - 지휘전차 미지정·일부만 배치된 상태도 그대로 저장(불러올 때 sanitizeSavedDeck이 검증). 저장소를 쓸 수 없으면 조용히 무시. */
+function autoSaveCurrentFormation() {
   commitCurrentDeck();
   const p = playerState.editingPlayer;
   const idx = playerState.formationIdx[p];
   const deck = playerState.decks[p];
-  if (deck.deployedUnits.length === 0) {
-    showInfoModal('⚠️ 저장할 배치 없음', `${p}P 편대${idx + 1}에 배치된 전차가 없습니다.`);
-    return;
-  }
-  const cmdIdx = deck.deployedUnits.findIndex(u => u.uid === deck.commanderUid);
-  const data = {
-    version: 3,
-    player: p,
-    nation: deck.nation,
-    savedAt: new Date().toISOString(),
-    units: deck.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c })),
-    commanderIndex: cmdIdx    // units 배열 내 지휘전차 위치 (미지정이면 -1)
-  };
   try {
     let arr = [null, null, null];
     try {
@@ -4817,15 +4790,20 @@ function saveDeployLayout() {
       const parsed = raw ? JSON.parse(raw) : null;
       if (Array.isArray(parsed)) arr = [parsed[0] || null, parsed[1] || null, parsed[2] || null];
     } catch (e) { /* 손상된 저장분은 무시 */ }
-    arr[idx] = data;
+    if (deck.deployedUnits.length === 0) {
+      arr[idx] = null;
+    } else {
+      arr[idx] = {
+        version: 3,
+        player: p,
+        nation: deck.nation,
+        savedAt: new Date().toISOString(),
+        units: deck.deployedUnits.map(u => ({ tankId: u.tankId, r: u.r, c: u.c })),
+        commanderIndex: deck.deployedUnits.findIndex(u => u.uid === deck.commanderUid)   // 미지정이면 -1
+      };
+    }
     localStorage.setItem(formationStorageKey(p), JSON.stringify(arr));
-    showInfoModal('💾 저장 완료',
-      `${p}P 편대${idx + 1} 진형 배치(${data.units.length}대)를 저장했습니다.` +
-      `<br><span style="font-size:0.82rem; color:var(--text-muted);">다음 실행 때 자동으로 불러옵니다.</span>` +
-      (cmdIdx < 0 ? `<br><span style="font-size:0.82rem; color:var(--text-muted);">지휘전차는 아직 지정되지 않았습니다.</span>` : ''));
-  } catch (e) {
-    showInfoModal('⚠️ 저장 실패', '이 브라우저에서는 저장소를 사용할 수 없습니다.');
-  }
+  } catch (e) { /* 저장소 사용 불가 */ }
 }
 
 function countDeployedOfType(type) {
@@ -4896,8 +4874,7 @@ function removeSelectedDeployUnit() {
 }
 
 function clearAllDeployments() {
-  if (playerState.deployedUnits.length === 0) return;
-  playerState.deployedUnits = [];
+  playerState.deployedUnits = [];   // [v32] 렌더 직후 자동 저장이 빈 배치를 반영해 이 편대의 저장 데이터를 삭제한다
   playerState.commanderUid = null;
   playerState.selectedDeployUid = null;
   playerState.commanderAssignMode = false;
@@ -5047,6 +5024,10 @@ function setDeckNation(nation) {
 }
 
 function renderGarage() {
+  renderGarageCore();
+  autoSaveCurrentFormation();   // [v32] 편성이 바뀔 때마다 자동 저장
+}
+function renderGarageCore() {
   const grid = document.getElementById('garageGrid');
   grid.innerHTML = '';
 
