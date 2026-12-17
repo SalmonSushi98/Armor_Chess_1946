@@ -4986,6 +4986,7 @@ function onDeployCellClick(r, c, occupant) {
       playerState.selectedDeployUid = null;
       updateDeploySummary();
       renderDeployBoard();
+      autoSaveCurrentFormation();   // [v32] 지휘전차 지정도 바로 저장 (renderDeployBoard만 호출하는 경로라 따로 필요)
     }
     return;
   }
@@ -6898,6 +6899,7 @@ function onDeployPointerUp(e) {
     unit.r = pos.r; unit.c = pos.c;
     playerState.selectedDeployUid = null;
     renderDeployBoard();
+    autoSaveCurrentFormation();   // [v32] 드래그로 위치를 바꾼 직후 저장 (renderDeployBoard만 호출하는 경로라 따로 필요)
     return;
   }
   if (armed && pointerType !== 'mouse') blockDeployClickBriefly();   // 꾹 눌렀다 그냥 뗀 경우: 선택 토글 방지
